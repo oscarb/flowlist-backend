@@ -2,7 +2,6 @@
 kotlin  = "2.2.10"
 spring-boot = "4.0.0-SNAPSHOT"
 spring-dependency-management = "1.1.7"
-junit = "5.11.0" # (optional override, Spring Boot manages this too)
 postgresql = "42.7.3"
 jackson = "2.18.0"
 
@@ -27,7 +26,7 @@ spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-star
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 spring-rabbit-test = { module = "org.springframework.amqp:spring-rabbit-test" }
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher"}
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

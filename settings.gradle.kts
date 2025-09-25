@@ -7,3 +7,5 @@ pluginManagement {
 rootProject.name = "flowlist"
 
 include("app")
+
+include("user")
