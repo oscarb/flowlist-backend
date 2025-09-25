@@ -5,3 +5,5 @@ pluginManagement {
 	}
 }
 rootProject.name = "flowlist"
+
+include("app")
