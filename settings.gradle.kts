@@ -9,3 +9,4 @@ rootProject.name = "flowlist"
 include("app")
 
 include("user")
+include("notification")
