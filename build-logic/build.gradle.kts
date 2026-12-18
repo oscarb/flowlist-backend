@@ -2,15 +2,10 @@ plugins {
     `kotlin-dsl`
 }
 
-repositories {
-    gradlePluginPortal()
-    mavenCentral()
-    maven { url = uri("https://repo.spring.io/snapshot") }
-}
-
 dependencies {
-    implementation ("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10")
-    implementation ("org.jetbrains.kotlin:kotlin-allopen:2.2.10")
-    implementation ("org.springframework.boot:spring-boot-gradle-plugin:4.0.0-SNAPSHOT")
-    implementation ("io.spring.gradle:dependency-management-plugin:1.1.7")
+    implementation(libs.kotlin.gradle.plugin)
+    implementation(libs.kotlin.allopen.plugin)
+    implementation(libs.kotlin.noarg.plugin)
+    implementation(libs.spring.boot.gradle.plugin)
+    implementation(libs.spring.dependency.management.plugin)
 }
