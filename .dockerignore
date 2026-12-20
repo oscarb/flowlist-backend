@@ -1,0 +1,13 @@
+# Keep the build context small and free of private or machine-specific files.
+# The Dockerfile copies only what it needs; this also stops stray outputs leaking in.
+.git
+.gradle
+.idea
+.kotlin
+**/build
+**/out
+*.iml
+docs
+reference
+HELP.md
+.claude
