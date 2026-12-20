@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "se.oscarb"
-version = "0.0.-SNAPSHOT"
+version = "0.0.1-SNAPSHOT"
 
 subprojects {
     group = rootProject.group

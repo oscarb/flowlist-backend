@@ -18,27 +18,11 @@ description = "Flowlist Backend"
 //}
 
 dependencies {
-    implementation(libs.spring.boot.starter.actuator)
-    implementation(libs.spring.boot.starter.amqp)
-    implementation(libs.spring.boot.starter.data.jpa)
-    implementation(libs.spring.boot.starter.data.redis)
-    implementation(libs.spring.boot.starter.mail)
-    implementation(libs.spring.boot.starter.security)
-    implementation(libs.spring.boot.starter.thymeleaf)
-    implementation(libs.spring.boot.starter.web)
-    implementation(libs.spring.boot.starter.websocket)
-
-    implementation(libs.jackson.kotlin)
-    implementation(libs.kotlin.reflect)
-    implementation(libs.thymeleaf.extras.springsecurity6)
-
-    runtimeOnly(libs.postgresql)
-
-    testImplementation(libs.spring.boot.starter.test)
-    testImplementation(libs.kotlin.test.junit5)
-    testImplementation(libs.spring.rabbit.test)
-    testImplementation(libs.spring.security.test)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    implementation(projects.common)
+    implementation(projects.conversation)
+    implementation(projects.link)
+    implementation(projects.notification)
+    implementation(projects.user)
 }
 
 //kotlin {
