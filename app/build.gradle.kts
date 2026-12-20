@@ -23,6 +23,13 @@ dependencies {
     implementation(projects.link)
     implementation(projects.notification)
     implementation(projects.user)
+
+    implementation(libs.spring.boot.starter.actuator)
+}
+
+springBoot {
+    // Writes META-INF/build-info.properties into the jar, so /actuator/info shows the version
+    buildInfo()
 }
 
 //kotlin {

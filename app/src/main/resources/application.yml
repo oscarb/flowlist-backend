@@ -1,0 +1,23 @@
+# Shared by every environment. Profile files (application-<profile>.yml) override this.
+# Anything that differs per environment or is secret comes from environment variables.
+spring:
+  application:
+    name: flowlist
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      # Adds /actuator/health/liveness and /actuator/health/readiness (used by Docker and k8s later)
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    environment: local

@@ -1,0 +1,9 @@
+info:
+  app:
+    environment: stage
+
+management:
+  endpoint:
+    health:
+      # Fine on stage for debugging; never on prod (it leaks infrastructure details)
+      show-details: always
