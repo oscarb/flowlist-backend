@@ -41,3 +41,8 @@ out/
 
 ### macOS ###
 .DS_Store
+
+### Deploy ###
+# Real env files live only on the VM; only *.env.example goes in git
+deploy/**/*.env
+deploy/**/.env

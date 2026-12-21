@@ -1,0 +1,13 @@
+# Cloudflare Tunnel: dials out to Cloudflare, so the VM needs no inbound web ports.
+# Remotely managed: hostname -> service routes live in the Cloudflare dashboard,
+# this container only holds the token.
+#   docker compose --project-name edge up --detach
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    # Host network so it can reach the apps on 127.0.0.1:8081 and :8082
+    network_mode: host
+    command: tunnel --no-autoupdate run
+    env_file: .env   # TUNNEL_TOKEN=..., chmod 600, never in git

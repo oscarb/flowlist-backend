@@ -1,0 +1,36 @@
+# One Compose file, run once per environment:
+#   docker compose --project-name flowlist-prod  --env-file prod.env  up --detach
+#   docker compose --project-name flowlist-stage --env-file stage.env up --detach
+# Everything that differs per environment comes from the env file.
+# ${VAR:?msg} makes Compose refuse to start if a variable is missing.
+
+services:
+  app:
+    image: ${IMAGE:?set IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?set SPRING_PROFILES_ACTIVE}
+    ports:
+      # Localhost only. A bare "8081:8080" would be public: Docker's iptables
+      # rules bypass the host firewall. cloudflared reaches it on 127.0.0.1.
+      - "127.0.0.1:${HOST_PORT:?set HOST_PORT}:8080"
+    deploy:
+      resources:
+        limits:
+          # Stage and prod share one VM: a leak in one must not starve the other.
+          # The JVM sizes its heap from this (MaxRAMPercentage=75 in the image).
+          memory: ${MEM_LIMIT:?set MEM_LIMIT}
+    healthcheck:
+      # The JRE image has no curl or wget, so speak HTTP over bash's /dev/tcp
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /actuator/health/liveness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status":"UP"' <&3
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
