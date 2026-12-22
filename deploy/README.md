@@ -58,17 +58,12 @@ scp deploy/edge/compose.yml deploy/edge/.env.example flowlist-vm:~/flowlist/edge
 ssh flowlist-vm 'cd ~/flowlist && cp --no-clobber prod.env.example prod.env && cp --no-clobber stage.env.example stage.env'
 ```
 
-## 3. Ship the image (until CI does it in D.4)
+## 3. Pick the first image
 
-Build on the laptop (arm64 Mac = same architecture as the VM) and stream it
-over SSH. `docker save` writes the image as a tar stream; `docker load` reads it.
-
-```sh
-# --tag: name:tag for the built image; "." = build context is the repo root
-docker build --tag flowlist:local .
-# gzip / gunzip with no file argument: compress / decompress the stream in the pipe
-docker save flowlist:local | gzip | ssh flowlist-vm 'gunzip | docker load'
-```
+CI publishes every commit on `main` as `ghcr.io/oscarb/flowlist-backend:sha-<full commit SHA>`.
+The image is public, so the VM needs no registry login. On the VM, edit
+`prod.env` and `stage.env`: set `IMAGE=ghcr.io/oscarb/flowlist-backend` and
+`IMAGE_TAG` to a published tag. After that `deploy.sh` keeps `IMAGE_TAG` up to date.
 
 ## 4. Start prod and stage
 
@@ -150,6 +145,38 @@ curl --silent https://api-stage.flowlist.link/actuator/info
 # -G 5: give up connecting after 5 seconds
 nc -v -z -G 5 <public-ip> 8081   # must fail (timeout or refused)
 nc -v -z -G 5 <public-ip> 8082   # must fail
+```
+
+## 7. Deploy script
+
+`deploy.sh` pulls an image, starts it and waits until it's healthy. If it isn't,
+the previous version is started again and the failed container's logs are kept in
+`~/flowlist/<environment>.failed.log`. Re-copy it when it changes, it isn't deployed by CI:
+
+```sh
+# -p: keep the file's permissions, so the script stays executable
+scp -p deploy/deploy.sh flowlist-vm:~/flowlist/
+ssh flowlist-vm './flowlist/deploy.sh stage sha-<full-commit-sha>'
+```
+
+Rolling back by hand is the same command with an older tag.
+
+**SSH key for CI.** One key per environment, which can only run this script for that
+environment. On the laptop:
+
+```sh
+# -t ed25519: key type; -N '': no passphrase, since CI can't type one
+# -C: comment, to recognise the key later; -f: output file
+ssh-keygen -t ed25519 -N '' -C github-actions-stage -f ~/.ssh/flowlist-deploy-stage
+
+# restrict: no port forwarding, agent forwarding or terminal
+# command="...": always run this, whatever the client asks for
+echo "restrict,command=\"/home/ubuntu/flowlist/deploy.sh stage\" $(cat ~/.ssh/flowlist-deploy-stage.pub)" \
+  | ssh flowlist-vm 'cat >> ~/.ssh/authorized_keys'
+
+# -i: use this key; -o IdentitiesOnly=yes: and no other key from the SSH agent
+ssh -i ~/.ssh/flowlist-deploy-stage -o IdentitiesOnly=yes flowlist-vm whoami   # must be refused
+ssh -i ~/.ssh/flowlist-deploy-stage -o IdentitiesOnly=yes flowlist-vm sha-<full-commit-sha>
 ```
 
 ## Day-to-day
