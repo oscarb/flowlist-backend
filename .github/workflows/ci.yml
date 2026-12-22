@@ -107,9 +107,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # Same builder and inputs as above, so every layer comes from its cache and
-      # nothing is recompiled. Buildx pushes straight to the registry: a plain
-      # `docker push` of the loaded image fails on GHCR with "unknown blob".
+      # Docker's documented "test before push" pattern: same builder and inputs as
+      # the tested build, so all layers come from its cache and nothing is recompiled.
+      # https://docs.docker.com/build/ci/github-actions/test-before-push
       - name: Push image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
