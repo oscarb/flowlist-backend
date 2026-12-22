@@ -12,7 +12,7 @@ import java.net.http.HttpResponse
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = ["APP_REVISION=abc123"])
 @ActiveProfiles("stage")
 class HealthEndpointTest {
 
@@ -41,5 +41,13 @@ class HealthEndpointTest {
 
         assertEquals(200, response.statusCode())
         assertContains(response.body(), "\"environment\":\"stage\"")
+    }
+
+    @Test
+    fun `info reports the git revision`() {
+        val response = get("/actuator/info")
+
+        assertEquals(200, response.statusCode())
+        assertContains(response.body(), "\"revision\":\"abc123\"")
     }
 }

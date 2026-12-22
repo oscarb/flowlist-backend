@@ -53,5 +53,10 @@ USER flowlist
 # Size the heap from the container's memory limit (default would be only 25%)
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
 
+# Git commit this image was built from, shown in /actuator/info. Kept near the end:
+# it changes on every commit and would invalidate the cached layers below it.
+ARG APP_REVISION=dev
+ENV APP_REVISION=$APP_REVISION
+
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "application.jar"]

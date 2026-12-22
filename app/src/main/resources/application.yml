@@ -21,3 +21,5 @@ management:
 info:
   app:
     environment: local
+    # Git commit the image was built from, set in the Dockerfile. "dev" outside a CI image.
+    revision: ${APP_REVISION:dev}
