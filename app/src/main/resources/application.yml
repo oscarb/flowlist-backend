@@ -4,6 +4,13 @@ spring:
   application:
     name: flowlist
 
+server:
+  tomcat:
+    # Default 10. Chrome on Android sends every system language in Accept-Language,
+    # and over the limit Tomcat fails the request with 500 (not 400). The header
+    # block is still capped by server.max-http-request-header-size (8 KB).
+    max-locale-count: 50
+
 management:
   endpoints:
     web:

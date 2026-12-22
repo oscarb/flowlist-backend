@@ -21,9 +21,11 @@ class HealthEndpointTest {
 
     private val client = HttpClient.newHttpClient()
 
-    private fun get(path: String): HttpResponse<String> =
+    private fun get(path: String, vararg headers: Pair<String, String>): HttpResponse<String> =
         client.send(
-            HttpRequest.newBuilder(URI.create("http://localhost:$port$path")).build(),
+            HttpRequest.newBuilder(URI.create("http://localhost:$port$path"))
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .build(),
             HttpResponse.BodyHandlers.ofString(),
         )
 
@@ -41,6 +43,18 @@ class HealthEndpointTest {
 
         assertEquals(200, response.statusCode())
         assertContains(response.body(), "\"environment\":\"stage\"")
+    }
+
+    @Test
+    fun `accepts more than 10 Accept-Language locales`() {
+        // Chrome on Android sends every system language; Tomcat's default limit is 10
+        val locales = listOf("sv-SE", "sv", "en-US", "en", "de", "fr", "es", "it", "nb", "da", "fi", "nl")
+            .mapIndexed { i, tag -> if (i == 0) tag else "$tag;q=0.${9 - i / 2}" }
+            .joinToString(",")
+
+        val response = get("/actuator/health", "Accept-Language" to locales)
+
+        assertEquals(200, response.statusCode())
     }
 
     @Test
