@@ -121,3 +121,40 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+
+  deploy-stage:
+    name: Deploy to stage
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {} # needs nothing from GitHub, only the environment's secrets and variables
+    environment: stage
+    concurrency:
+      group: deploy-stage # one at a time, and never cancel a deploy halfway
+      cancel-in-progress: false
+    steps:
+      # The key can only run deploy.sh for stage (forced command on the VM), so the
+      # "command" sent here is just the image tag. The host key is pinned: without
+      # it, the first connection would trust whoever answers.
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          umask 077 # files below are readable only by this user
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 \
+            "ubuntu@$HOST" "sha-$GITHUB_SHA"
+
+      # From the outside: DNS, Cloudflare, the tunnel and the app
+      - name: Check that stage serves this commit
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+        run: |
+          curl --silent --show-error --fail --retry 5 --retry-delay 3 --retry-all-errors \
+            "$BASE_URL/actuator/info" | tee info.json
+          grep --quiet "\"revision\":\"$GITHUB_SHA\"" info.json

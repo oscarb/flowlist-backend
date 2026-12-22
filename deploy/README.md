@@ -179,6 +179,18 @@ ssh -i ~/.ssh/flowlist-deploy-stage -o IdentitiesOnly=yes flowlist-vm whoami   #
 ssh -i ~/.ssh/flowlist-deploy-stage -o IdentitiesOnly=yes flowlist-vm sha-<full-commit-sha>
 ```
 
+## 8. GitHub environment
+
+The deploy job reads everything specific to one installation from the GitHub
+environment `stage` (Settings → Environments), so a fork only has to set its own:
+
+| Name | Kind | Value |
+|---|---|---|
+| `DEPLOY_SSH_KEY` | secret | Private key from section 7 |
+| `DEPLOY_HOST` | secret | The VM's address |
+| `DEPLOY_KNOWN_HOSTS` | secret | The VM's `known_hosts` entry |
+| `BASE_URL` | variable | Public URL of the environment, no trailing slash |
+
 ## Day-to-day
 
 ```sh
