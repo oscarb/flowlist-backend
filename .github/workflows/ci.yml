@@ -111,6 +111,9 @@ jobs:
       # the tested build, so all layers come from its cache and nothing is recompiled.
       # https://docs.docker.com/build/ci/github-actions/test-before-push
       - name: Push image
+        env:
+          DOCKER_BUILD_SUMMARY: false # same build as above, already summarised there
+          DOCKER_BUILD_RECORD_UPLOAD: false
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
