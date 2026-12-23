@@ -153,11 +153,17 @@ jobs:
             -o ConnectTimeout=15 -o ServerAliveInterval=15 \
             "ubuntu@$HOST" "sha-$GITHUB_SHA"
 
-      # From the outside: DNS, Cloudflare, the tunnel and the app
+      # From the outside: DNS, Cloudflare Access, the tunnel and the app.
+      # The Access service token goes in through stdin (--header @-), so it never
+      # appears on a command line, where any process on the runner could read it.
       - name: Check that stage serves this commit
         env:
           BASE_URL: ${{ vars.BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
+          printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s\n' \
+            "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET" |
           curl --silent --show-error --fail --retry 5 --retry-delay 3 --retry-all-errors \
-            "$BASE_URL/actuator/info" | tee info.json
+            --header @- "$BASE_URL/actuator/info" | tee info.json
           grep --quiet "\"revision\":\"$GITHUB_SHA\"" info.json

@@ -190,6 +190,62 @@ environment `stage` (Settings → Environments), so a fork only has to set its o
 | `DEPLOY_HOST` | secret | The VM's address |
 | `DEPLOY_KNOWN_HOSTS` | secret | The VM's `known_hosts` entry |
 | `BASE_URL` | variable | Public URL of the environment, no trailing slash |
+| `CF_ACCESS_CLIENT_ID` | secret | Stage only: Access service token's Client ID (section 9) |
+| `CF_ACCESS_CLIENT_SECRET` | secret | Stage only: Access service token's Client Secret (section 9) |
+
+## 9. Cloudflare Access on stage
+
+Stage is behind Cloudflare Access; prod is public. Access checks every request
+at Cloudflare's edge, before it reaches the tunnel, so the app has no
+stage-only auth code. `deploy.sh` and the container healthcheck use
+`127.0.0.1` on the VM and never pass through Access.
+
+| Policy | Action | Who |
+|---|---|---|
+| `oscar` | Allow | Your email, login with One-time PIN |
+| `ci` | Service Auth | Service token `github-actions-stage` |
+
+Order, so CI never fails in between: token, then the GitHub secrets, then the
+workflow change, then the Access application.
+
+**a. Login method.** Zero Trust → Integrations → Identity providers. If
+**One-time PIN** isn't listed, add it (Add new identity provider → One-time PIN).
+
+**b. Service token.** Zero Trust → Access controls → Service credentials →
+Service Tokens → Create Service Token. Name `github-actions-stage`, duration
+1 year. Paste the Client ID and Client Secret straight into the GitHub `stage`
+environment (section 8). The secret is shown only once.
+
+**c. Application.** Zero Trust → Access controls → Applications → Create new
+application → Self-hosted and private → Add public hostname `api-stage.flowlist.link`.
+Add both policies from the table, and only One-time PIN as the login method. Under the
+additional settings, turn on **401 Response for Service Auth policies**: a
+request without a valid token then gets 401 instead of a 302 to the login page.
+(`curl --fail` treats a 302 as success.)
+
+**d. Verify** from the laptop:
+
+```sh
+# --output /dev/null: drop the body; --write-out '%{http_code}': print only the status
+curl --silent --output /dev/null --write-out '%{http_code}\n' https://api-stage.flowlist.link/actuator/info   # 401 (or 302/403)
+curl --silent --output /dev/null --write-out '%{http_code}\n' https://api.flowlist.link/actuator/info         # 200, prod stays public
+```
+
+Then open `https://api-stage.flowlist.link/actuator/info` in a browser: an
+email code screen, then the JSON. Finally re-run the latest CI run's
+"Deploy to stage" job; its check step must pass.
+
+**Rotating the token.** It expires after a year, and when it does, CI's check step
+starts failing with 401. Before that: create a new token, update both GitHub
+secrets, attach the new token to the `ci` policy, re-run CI, then delete the
+old token. Check whether your plan offers an expiring-token notification (Cloudflare
+dashboard → Notifications) and turn it on.
+
+**Other clients.** Every machine client gets its own token and its own Service
+Auth policy, so it can be revoked without breaking the others. That includes the
+Android debug build later, which sends the token from an OkHttp interceptor.
+That app must tell Access's 401 apart from the API's own 401 (expired JWT): only
+refresh the JWT when the 401 has the API's JSON error body.
 
 ## Day-to-day
 
