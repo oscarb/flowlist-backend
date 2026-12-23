@@ -179,10 +179,12 @@ ssh -i ~/.ssh/flowlist-deploy-stage -o IdentitiesOnly=yes flowlist-vm whoami   #
 ssh -i ~/.ssh/flowlist-deploy-stage -o IdentitiesOnly=yes flowlist-vm sha-<full-commit-sha>
 ```
 
-## 8. GitHub environment
+## 8. GitHub environments
 
-The deploy job reads everything specific to one installation from the GitHub
-environment `stage` (Settings → Environments), so a fork only has to set its own:
+Both deploys run `.github/workflows/deploy.yml`, which reads everything specific
+to one installation from the GitHub environment `stage` or `prod` (Settings →
+Environments), so a fork only has to set its own. Each environment has its own
+copy of these, with its own SSH key from section 7:
 
 | Name | Kind | Value |
 |---|---|---|
@@ -192,6 +194,18 @@ environment `stage` (Settings → Environments), so a fork only has to set its o
 | `BASE_URL` | variable | Public URL of the environment, no trailing slash |
 | `CF_ACCESS_CLIENT_ID` | secret | Stage only: Access service token's Client ID (section 9) |
 | `CF_ACCESS_CLIENT_SECRET` | secret | Stage only: Access service token's Client Secret (section 9) |
+
+Protection rules:
+
+| Environment | Deployment branches | Required reviewers |
+|---|---|---|
+| `stage` | `main` only | none: every push to `main` deploys |
+| `prod` | `main` only | you ("Prevent self-review" off on a one-person repo) |
+
+**Releasing to prod.** Each run on `main` deploys stage, then waits at "Deploy to
+prod". Open the run in the Actions tab, choose **Review deployments**, tick
+`prod` and approve. Prod then gets the exact image stage just verified. Runs you
+don't approve stay waiting, and GitHub fails them after 30 days.
 
 ## 9. Cloudflare Access on stage
 

@@ -1,0 +1,78 @@
+name: Deploy
+
+# Reusable: ci.yml calls it once for stage and once for prod. Everything specific
+# to an installation comes from the GitHub environment named in `environment`.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment to deploy to (stage or prod)
+        required: true
+        type: string
+      commit:
+        description: Full commit SHA; its image sha-<commit> must already be on GHCR
+        required: true
+        type: string
+    # Environment secrets must still be passed by the caller. One that isn't passed
+    # arrives as an empty string without any error, hence `required`.
+    secrets:
+      DEPLOY_SSH_KEY:
+        required: true
+      DEPLOY_HOST:
+        required: true
+      DEPLOY_KNOWN_HOSTS:
+        required: true
+      CF_ACCESS_CLIENT_ID:
+        required: false # only stage is behind Cloudflare Access
+      CF_ACCESS_CLIENT_SECRET:
+        required: false
+
+permissions: {} # needs nothing from GitHub, only the environment's secrets and variables
+
+jobs:
+  deploy:
+    name: ${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The environment's protection rules apply here: prod waits for approval
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }} # one at a time, and never cancel a deploy halfway
+      cancel-in-progress: false
+    steps:
+      # The key can only run deploy.sh for its own environment (forced command on
+      # the VM), so the "command" sent here is just the image tag. The host key is
+      # pinned: without it, the first connection would trust whoever answers.
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          umask 077 # files below are readable only by this user
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 \
+            "ubuntu@$HOST" "sha-$COMMIT"
+
+      # From the outside: DNS, Cloudflare Access (stage), the tunnel and the app.
+      # The Access service token goes in through stdin (--header @-), so it never
+      # appears on a command line, where any process on the runner could read it.
+      - name: Check that ${{ inputs.environment }} serves this commit
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          [[ -n $BASE_URL ]] || { echo "The environment has no BASE_URL variable" >&2; exit 1; }
+          if [[ -n $CF_ACCESS_CLIENT_ID ]]; then
+            printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s\n' \
+              "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET"
+          fi |
+          curl --silent --show-error --fail --retry 5 --retry-delay 3 --retry-all-errors \
+            --header @- "$BASE_URL/actuator/info" | tee info.json
+          grep --quiet "\"revision\":\"$COMMIT\"" info.json
