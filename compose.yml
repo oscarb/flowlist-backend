@@ -1,0 +1,70 @@
+# Local development only: the services the app needs, while the app itself runs from Gradle or the IDE.
+#   docker compose up --detach --wait   start everything, return when all are healthy
+#   docker compose down                 stop, keep data (add --volumes to wipe it)
+# The VM runs deploy/compose.yml instead. The credentials here are dummies for localhost.
+# Ports are published on 127.0.0.1 so nobody else on the network can reach them.
+
+name: flowlist-local
+
+services:
+  postgres:
+    image: postgres:19.0
+    environment:
+      POSTGRES_DB: flowlist
+      POSTGRES_USER: flowlist
+      POSTGRES_PASSWORD: flowlist
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Not /var/lib/postgresql/data: since 18 the image keeps data in <major version>/docker below this
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP on purpose: first-time setup runs a temporary server that only listens on the Unix socket
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=flowlist", "--dbname=flowlist"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.12.2
+    # Cache only: no snapshots to disk, so it starts empty every time
+    command: ["redis-server", "--save", ""]
+    ports:
+      - "127.0.0.1:6379:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep --quiet PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.4.2-management
+    # Data is stored under the hostname; without a fixed one, a new container can't find it
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: flowlist
+      RABBITMQ_DEFAULT_PASS: flowlist
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"   # management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      # Checks that the listeners accept connections, not just that the process is alive
+      test: ["CMD", "rabbitmq-diagnostics", "--quiet", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    # The image has its own health check
+    ports:
+      - "127.0.0.1:1025:1025"     # SMTP
+      - "127.0.0.1:8025:8025"     # web UI
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
