@@ -282,6 +282,55 @@ Android debug build later, which sends the token from an OkHttp interceptor.
 That app must tell Access's 401 apart from the API's own 401 (expired JWT): only
 refresh the JWT when the 401 has the API's JSON error body.
 
+## 10. Postgres, Redis and RabbitMQ
+
+Each environment runs its own three services from `compose.yml`, on the Compose
+project's private network, with no published ports. The app reaches them by
+service name. The services must be running before any app version that needs
+them is deployed, or its health check fails and `deploy.sh` rolls back.
+
+From the repo root on the laptop:
+
+```sh
+scp deploy/compose.yml deploy/prod.env.example deploy/stage.env.example flowlist-vm:~/flowlist/
+```
+
+On the VM, add the passwords once per environment. They never leave the VM.
+
+```sh
+cd ~/flowlist
+for env in stage prod; do
+  for name in DB_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD; do
+    # Skip a password that already exists: Postgres and RabbitMQ only read it on the first start
+    grep --quiet "^$name=" "$env.env" || echo "$name=$(openssl rand -hex 32)" >> "$env.env"
+  done
+  chmod 600 "$env.env"
+done
+
+# Starts the new services, then recreates app with the new variables (still the same image).
+# Prod is down for the app's restart, about 30-60 s.
+docker compose --project-name flowlist-stage --env-file stage.env up --detach --wait
+docker compose --project-name flowlist-prod  --env-file prod.env  up --detach --wait
+docker ps --format '{{.Names}}  {{.Status}}'   # 8 containers, all "(healthy)"
+```
+
+Look inside:
+
+```sh
+docker compose --project-name flowlist-stage --env-file stage.env exec postgres psql --username flowlist
+docker compose --project-name flowlist-stage --env-file stage.env exec rabbitmq rabbitmqctl list_queues
+```
+
+Changing a password later: the env file alone isn't enough, because Postgres and
+RabbitMQ keep the one from their first start in their volume. Change it inside
+first (`ALTER USER flowlist PASSWORD '...'` in psql, `rabbitmqctl change_password
+flowlist '...'`), then in the env file, then `up --detach --wait`. Redis reads its
+password on every start.
+
+The data lives in the Docker volumes `flowlist-<env>_postgres-data` and
+`flowlist-<env>_rabbitmq-data`. `down` keeps them; `down --volumes` deletes them.
+No backups yet (planned by Phase 9, ADR-002).
+
 ## Day-to-day
 
 ```sh

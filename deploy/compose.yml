@@ -3,6 +3,11 @@
 #   docker compose --project-name flowlist-stage --env-file stage.env up --detach
 # Everything that differs per environment comes from the env file.
 # ${VAR:?msg} makes Compose refuse to start if a variable is missing.
+#
+# Each project gets its own Postgres, Redis and RabbitMQ on its own private network.
+# They publish no ports: only the app reaches them, by service name.
+# This file is the source of truth for the service image tags: the tests use them, and
+# ComposeImageVersionsTest fails if the local compose.yml differs.
 
 services:
   app:
@@ -10,6 +15,24 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?set SPRING_PROFILES_ACTIVE}
+      DB_HOST: postgres
+      DB_NAME: flowlist
+      DB_USERNAME: flowlist
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: flowlist
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+    depends_on:
+      # Only orders "compose up". After a reboot Docker starts everything at once; if Postgres
+      # isn't ready, the app exits and "restart: unless-stopped" tries again.
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     ports:
       # Localhost only. A bare "8081:8080" would be public: Docker's iptables
       # rules bypass the host firewall. cloudflared reaches it on 127.0.0.1.
@@ -34,3 +57,74 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+
+  postgres:
+    image: postgres:19.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: flowlist
+      POSTGRES_USER: flowlist
+      # Only read when the volume is empty (first start). Changing it later needs ALTER USER.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      # Not /var/lib/postgresql/data: since 18 the image keeps data in <major version>/docker below this
+      - postgres-data:/var/lib/postgresql
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      # Over TCP on purpose: first-time setup runs a temporary server that only listens on the Unix socket
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=flowlist", "--dbname=flowlist"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.12.2
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    # Cache only: no snapshots to disk, so it starts empty after a restart.
+    # sh -c reads the password from the environment, so it isn't written into this file's command.
+    # maxmemory stays below the container limit: when full, Redis refuses writes instead of
+    # being killed. Eviction policy is decided when Redis gets its first real use (3.16, 7.9).
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --maxmemory 96mb"]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    healthcheck:
+      # REDISCLI_AUTH keeps the password off redis-cli's command line
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep --quiet PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    # No management UI on the VM: smaller, and nothing extra to protect
+    image: rabbitmq:4.4.2
+    restart: unless-stopped
+    # Data is stored under the hostname; without a fixed one, a new container can't find it
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: flowlist
+      # Only read when the volume is empty (first start). Changing it later needs rabbitmqctl.
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    deploy:
+      resources:
+        limits:
+          # RabbitMQ reads the cgroup limit and blocks publishers at 60 % of it
+          memory: 512m
+    healthcheck:
+      # Checks that the listeners accept connections, not just that the process is alive
+      test: ["CMD", "rabbitmq-diagnostics", "--quiet", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
