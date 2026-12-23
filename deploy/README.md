@@ -195,6 +195,27 @@ copy of these, with its own SSH key from section 7:
 | `CF_ACCESS_CLIENT_ID` | secret | Stage only: Access service token's Client ID (section 9) |
 | `CF_ACCESS_CLIENT_SECRET` | secret | Stage only: Access service token's Client Secret (section 9) |
 
+Set them with the GitHub CLI, once per environment (`--env stage` or `--env prod`).
+`gh secret set` reads the value from stdin, or asks for it with hidden input, so
+it never appears on screen or in shell history:
+
+```sh
+# The environment's own private key from section 7
+gh secret set DEPLOY_SSH_KEY --env prod < ~/.ssh/flowlist-deploy-prod
+
+# Just the IP: no user (the workflow adds ubuntu@) and no port
+printf '%s' '<public-ip>' | gh secret set DEPLOY_HOST --env prod
+
+# -F: find the host in ~/.ssh/known_hosts; grep -v '^#' drops the "# Host found" line.
+# The host must be written exactly as in DEPLOY_HOST, since SSH looks it up by that name.
+# Hashed lines (|1|...) work too.
+ssh-keygen -F '<public-ip>' | grep -v '^#' | gh secret set DEPLOY_KNOWN_HOSTS --env prod
+
+gh variable set BASE_URL --env prod --body https://api.flowlist.link
+
+gh secret list --env prod   # names and dates only, values are never shown
+```
+
 Protection rules:
 
 | Environment | Deployment branches | Required reviewers |
