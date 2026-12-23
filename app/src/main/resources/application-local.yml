@@ -1,0 +1,21 @@
+# Local development against the root compose.yml (docker compose up --detach --wait).
+# Active whenever no profile is set. These credentials are dummies that only work on 127.0.0.1.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/flowlist
+    username: flowlist
+    password: flowlist
+  data:
+    redis:
+      host: localhost
+      # Local Redis has no password
+      password: ""
+  rabbitmq:
+    host: localhost
+    username: flowlist
+    password: flowlist
+
+management:
+  endpoint:
+    health:
+      show-details: always

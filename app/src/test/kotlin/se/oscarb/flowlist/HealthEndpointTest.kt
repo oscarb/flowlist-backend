@@ -2,6 +2,7 @@ package se.oscarb.flowlist
 
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
@@ -14,6 +15,7 @@ import kotlin.test.assertEquals
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = ["APP_REVISION=abc123"])
 @ActiveProfiles("stage")
+@Import(TestcontainersConfiguration::class)
 class HealthEndpointTest {
 
     @LocalServerPort

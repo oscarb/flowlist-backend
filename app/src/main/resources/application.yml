@@ -3,6 +3,32 @@
 spring:
   application:
     name: flowlist
+  # No profile set (bootRun, the IDE) means local. The VM always sets SPRING_PROFILES_ACTIVE.
+  profiles:
+    default: local
+
+  # Connection settings come from environment variables (the env files on the VM), never from git.
+  # No defaults on purpose. Spring leaves an unset ${VAR} as literal text, so the app fails
+  # when it connects; on the VM, deploy/compose.yml refuses to start without them.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    # Otherwise each web request holds a DB connection until the response is written,
+    # so lazy loading "works" in controllers and hides N+1 queries
+    open-in-view: false
+    # No ddl-auto: Flyway owns the schema (2.3), Hibernate must never change it
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
 
 server:
   tomcat:
