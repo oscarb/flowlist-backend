@@ -89,17 +89,35 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test the container
+      # Runs the VM's own deploy/compose.yml with Postgres, Redis and RabbitMQ, so CI tests the
+      # exact file the VM runs. The passwords are throwaway, generated for this run only.
+      - name: Smoke test with deploy/compose.yml
         run: |
-          docker run --detach --name smoke --memory 768m \
-            --env SPRING_PROFILES_ACTIVE=stage --publish 127.0.0.1:8080:8080 "$IMAGE"
-          if ! curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors \
-              --output /dev/null http://127.0.0.1:8080/actuator/health/readiness; then
-            docker logs smoke
+          {
+            echo "IMAGE=${IMAGE%:*}"
+            echo "IMAGE_TAG=${IMAGE##*:}"
+            echo "SPRING_PROFILES_ACTIVE=stage"
+            echo "HOST_PORT=8080"
+            echo "MEM_LIMIT=768m"
+            for name in DB_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD; do
+              echo "$name=$(openssl rand -hex 32)"
+            done
+          } > ci.env
+          # env -u IMAGE: Compose prefers shell variables over --env-file, and this job's IMAGE
+          # already includes the tag
+          compose=(env -u IMAGE docker compose --file deploy/compose.yml --project-name flowlist-ci --env-file ci.env)
+          # The app image is already loaded on the runner from the build step; the services are pulled
+          if ! "${compose[@]}" up --detach --wait --wait-timeout 180; then
+            "${compose[@]}" logs --no-color --tail 200
             exit 1
           fi
+          curl --silent --fail --show-error --output /dev/null http://127.0.0.1:8080/actuator/health/readiness
           curl --silent --fail http://127.0.0.1:8080/actuator/info | tee info.json
           grep --quiet "\"revision\":\"$GITHUB_SHA\"" info.json
+          # Stage shows health details: prove the app really reached all three services
+          curl --silent --fail http://127.0.0.1:8080/actuator/health | tee health.json
+          # --exit-status: exit 1 when the expression is false
+          jq --exit-status '.components | [.db, .redis, .rabbit] | all(.status == "UP")' health.json
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
