@@ -14,20 +14,25 @@ import org.testcontainers.utility.DockerImageName
  * `@ServiceConnection` hands each container's host, port and credentials to Spring Boot,
  * so tests need no URLs in config and ignore whatever the active profile says.
  * The containers live as long as the Spring context; Spring caches contexts across test classes.
- * Keep the image versions in step with compose.yml and deploy/compose.yml.
+ * Image tags come from deploy/compose.yml, passed in as system properties by app/build.gradle.kts.
  */
 @TestConfiguration(proxyBeanMethods = false)
 class TestcontainersConfiguration {
 
     @Bean
     @ServiceConnection
-    fun postgresContainer() = PostgreSQLContainer(DockerImageName.parse("postgres:19.0"))
+    fun postgresContainer() = PostgreSQLContainer(image("postgres"))
 
     @Bean
     @ServiceConnection
-    fun redisContainer() = RedisContainer(DockerImageName.parse("redis:8.12.2"))
+    fun redisContainer() = RedisContainer(image("redis"))
 
     @Bean
     @ServiceConnection
-    fun rabbitMqContainer() = RabbitMQContainer(DockerImageName.parse("rabbitmq:4.4.2"))
+    fun rabbitMqContainer() = RabbitMQContainer(image("rabbitmq"))
+
+    private fun image(name: String): DockerImageName =
+        DockerImageName.parse(
+            requireNotNull(System.getProperty("image.$name")) { "image.$name not set; run tests through Gradle" },
+        )
 }

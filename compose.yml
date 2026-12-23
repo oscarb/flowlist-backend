@@ -3,6 +3,7 @@
 #   docker compose down                 stop, keep data (add --volumes to wipe it)
 # The VM runs deploy/compose.yml instead. The credentials here are dummies for localhost.
 # Ports are published on 127.0.0.1 so nobody else on the network can reach them.
+# Image tags follow deploy/compose.yml; the build fails if they differ.
 
 name: flowlist-local
 

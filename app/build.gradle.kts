@@ -38,6 +38,26 @@ dependencies {
     testImplementation(libs.testcontainers.redis)
 }
 
+tasks.test {
+    // deploy/compose.yml is the source of truth for image tags: it's what runs on stage and prod.
+    // Testcontainers gets the same tags; ComposeImageVersionsTest checks the local compose.yml.
+    val deployCompose = rootProject.file("deploy/compose.yml")
+    val localCompose = rootProject.file("compose.yml")
+    // Declared as inputs so editing either file re-runs the tests
+    inputs.files(deployCompose, localCompose).withPropertyName("composeFiles")
+    systemProperty("compose.local", localCompose.absolutePath)
+    // Read when the tests run, not when Gradle configures the build
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        val text = deployCompose.readText()
+        listOf("postgres", "redis", "rabbitmq").map { name ->
+            val tag = Regex("""^\s*image:\s*["']?$name:([^\s"'-]+)""", RegexOption.MULTILINE)
+                .find(text)?.groupValues?.get(1)
+                ?: error("No $name image in ${deployCompose.path}")
+            "-Dimage.$name=$name:$tag"
+        }
+    })
+}
+
 springBoot {
     // Writes META-INF/build-info.properties into the jar, so /actuator/info shows the version
     buildInfo()
