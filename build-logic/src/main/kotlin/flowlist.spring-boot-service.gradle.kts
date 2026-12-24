@@ -1,6 +1,5 @@
 plugins {
     id("flowlist.kotlin-common")
-    id("io.spring.dependency-management")
 }
 
 // Load Mockito's inline mock maker as a Java agent at JVM start instead of letting it
@@ -16,6 +15,8 @@ dependencies {
     "testImplementation"(libraries.findLibrary("kotlin-test-junit5").get())
     "testImplementation"(libraries.findLibrary("junit-platform-launcher").get())
 
+    // Doesn't extend implementation, so it needs the BOM itself
+    "mockitoAgent"(platform(libraries.findLibrary("spring-boot-bom").get()))
     "mockitoAgent"(libraries.findLibrary("mockito-core").get()) { isTransitive = false }
 }
 

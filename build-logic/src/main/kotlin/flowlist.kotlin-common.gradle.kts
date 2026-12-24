@@ -4,13 +4,12 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
     kotlin("jvm")
     kotlin("plugin.spring")
-    id("io.spring.dependency-management")
 }
 
-dependencyManagement {
-    imports {
-        mavenBom("org.springframework.boot:spring-boot-dependencies:${libraries.findVersion("spring-boot").get()}")
-    }
+dependencies {
+    // Spring Boot's tested versions, as a Gradle platform: only for the configurations it's added to,
+    // so it can't change the Kotlin compiler's own classpath. Test configurations inherit it.
+    "implementation"(platform(libraries.findLibrary("spring-boot-bom").get()))
 }
 
 // The toolchain sets both the JDK used to compile/run and the JVM bytecode target,
