@@ -18,7 +18,10 @@ spring:
     # Otherwise each web request holds a DB connection until the response is written,
     # so lazy loading "works" in controllers and hides N+1 queries
     open-in-view: false
-    # No ddl-auto: Flyway owns the schema (2.3), Hibernate must never change it
+    # Flyway owns the schema: SQL files in each module's db/migration/<module>/ folder.
+    # Hibernate only checks that the entities match it, and fails the startup if they don't.
+    hibernate:
+      ddl-auto: validate
   data:
     redis:
       host: ${REDIS_HOST}

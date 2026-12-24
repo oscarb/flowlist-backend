@@ -30,6 +30,9 @@ dependencies {
     implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.boot.starter.rabbitmq)
     runtimeOnly(libs.postgresql)
+    // Runs the SQL files in each module's src/main/resources/db/migration at startup
+    implementation(libs.spring.boot.starter.flyway)
+    runtimeOnly(libs.flyway.database.postgresql)
 
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit.jupiter)

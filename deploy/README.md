@@ -331,6 +331,22 @@ The data lives in the Docker volumes `flowlist-<env>_postgres-data` and
 `flowlist-<env>_rabbitmq-data`. `down` keeps them; `down --volumes` deletes them.
 No backups yet (planned by Phase 9, ADR-002).
 
+## 11. Schema migrations
+
+Flyway runs in the app at startup, before it serves traffic, so there is nothing to
+run by hand. Each module owns its SQL in `<module>/src/main/resources/db/migration/<module>/`.
+See what has been applied:
+
+```sh
+docker compose --project-name flowlist-stage --env-file stage.env exec postgres \
+  psql --username flowlist --command 'SELECT version, description, installed_on, success FROM flyway_schema_history ORDER BY installed_rank'
+```
+
+- Never edit a migration that has been applied anywhere: the app won't start
+  ("checksum mismatch"). Add a new file.
+- A rollback restores the old image, not the old schema, so every migration must also
+  work with the previous app version. Rename or drop in steps, over several deploys.
+
 ## Day-to-day
 
 ```sh
