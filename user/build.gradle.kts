@@ -8,6 +8,7 @@ group = "se.oscarb"
 version = "unspecified"
 
 dependencies {
+    implementation(project(":common"))
 
     testImplementation(kotlin("test"))
 }
