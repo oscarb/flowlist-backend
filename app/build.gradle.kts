@@ -25,15 +25,14 @@ dependencies {
     implementation(projects.user)
 
     implementation(libs.spring.boot.starter.actuator)
-    // In app for now (it owns the config); they move to the modules that use them from 3.3 on
-    implementation(libs.spring.boot.starter.data.jpa)
+    // In app for now (it owns the config); they move to the modules that first use them
     implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.boot.starter.rabbitmq)
-    runtimeOnly(libs.postgresql)
     // Runs the SQL files in each module's src/main/resources/db/migration at startup
     implementation(libs.spring.boot.starter.flyway)
     runtimeOnly(libs.flyway.database.postgresql)
 
+    testImplementation(libs.spring.boot.starter.data.jpa)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.postgresql)
