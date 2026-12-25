@@ -7,8 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * deploy/compose.yml decides the image tags (app/build.gradle.kts passes them in as system properties,
- * and the tests run against them). This keeps local dev on the same tags, so nothing runs locally
+ * deploy/compose.yml decides the image tags (flowlist.spring-boot-service passes them in as system
+ * properties, and the tests run against them). This keeps local dev on the same tags, so nothing runs locally
  * that stage and prod don't.
  */
 class ComposeImageVersionsTest {

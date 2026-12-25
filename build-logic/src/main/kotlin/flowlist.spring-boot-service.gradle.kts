@@ -25,4 +25,20 @@ tasks.withType<Test>().configureEach {
     // The agent extends the bootstrap classpath, which disables CDS for app classes and
     // prints a VM warning. Tests don't benefit from CDS, so switch it off.
     jvmArgs("-Xshare:off")
+
+    // deploy/compose.yml is the source of truth for image tags: it's what runs on stage and prod.
+    // Testcontainers gets the same tags (see composeImage() in common's test fixtures).
+    val deployCompose = rootProject.file("deploy/compose.yml")
+    // Declared as an input so editing the file re-runs the tests
+    inputs.file(deployCompose).withPropertyName("deployCompose")
+    // Read when the tests run, not when Gradle configures the build
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        val text = deployCompose.readText()
+        listOf("postgres", "redis", "rabbitmq").map { name ->
+            val tag = Regex("""^\s*image:\s*["']?$name:([^\s"'-]+)""", RegexOption.MULTILINE)
+                .find(text)?.groupValues?.get(1)
+                ?: error("No $name image in ${deployCompose.path}")
+            "-Dimage.$name=$name:$tag"
+        }
+    })
 }

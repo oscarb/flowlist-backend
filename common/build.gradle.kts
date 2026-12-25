@@ -1,5 +1,7 @@
 plugins {
     id("java-library")
+    // src/testFixtures: test helpers other modules use with testFixtures(projects.common); not in the app jar
+    id("java-test-fixtures")
     id("flowlist.kotlin-common")
 }
 
@@ -8,6 +10,15 @@ version = "unspecified"
 
 dependencies {
     testImplementation(kotlin("test"))
+
+    // Doesn't extend implementation, so it needs the BOM itself
+    testFixturesImplementation(platform(libs.spring.boot.bom))
+    testFixturesImplementation(libs.spring.boot.starter.test)
+    testFixturesImplementation(libs.spring.boot.testcontainers)
+    testFixturesImplementation(libs.testcontainers.postgresql)
+    // Runs the migrations on the test's classpath, like the app does at startup
+    testFixturesRuntimeOnly(libs.spring.boot.starter.flyway)
+    testFixturesRuntimeOnly(libs.flyway.database.postgresql)
 }
 
 tasks.test {

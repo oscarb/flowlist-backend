@@ -34,6 +34,8 @@ postgresql = { module = "org.postgresql:postgresql" }
 # Flyway's Postgres support is a separate module since Flyway 10
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 
+# @DataJpaTest: since Boot 4 each technology has its own test starter
+spring-boot-starter-data-jpa-test = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 spring-rabbit-test = { module = "org.springframework.amqp:spring-rabbit-test" }

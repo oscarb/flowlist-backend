@@ -1,21 +1,19 @@
-package se.oscarb.flowlist
+package se.oscarb.flowlist.user.infra.database.entities
 
 import jakarta.persistence.EntityManager
 import org.hibernate.exception.ConstraintViolationException
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.context.annotation.Import
-import org.springframework.transaction.annotation.Transactional
-import se.oscarb.flowlist.user.infra.database.entities.UserEntity
+import se.oscarb.flowlist.common.testing.PostgresTestConfiguration
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
 /** The users table and its entity against real Postgres. Each test rolls back. */
-@SpringBootTest
-@Import(TestcontainersConfiguration::class)
-@Transactional
+@DataJpaTest
+@Import(PostgresTestConfiguration::class)
 class UserEntityTest(
     @Autowired private val entityManager: EntityManager,
 ) {
