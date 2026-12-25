@@ -13,6 +13,9 @@ dependencies {
     implementation(libs.spring.boot.starter.data.jpa)
     runtimeOnly(libs.postgresql)
 
+    implementation(libs.spring.security.crypto)
+    runtimeOnly(libs.bouncycastle.provider)
+
     testImplementation(kotlin("test"))
     testImplementation(testFixtures(projects.common))
     testImplementation(libs.spring.boot.starter.data.jpa.test)
