@@ -1,5 +1,10 @@
 # The app's own application.yml is in the app module, so repeat what database tests rely on
 spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        # Keep personal data in constraint errors out of the logs
+        logServerErrorDetail: false
   jpa:
     hibernate:
       # Fail if the entities don't match the Flyway migrations
