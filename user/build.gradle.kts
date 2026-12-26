@@ -10,6 +10,10 @@ version = "unspecified"
 dependencies {
     implementation(project(":common"))
 
+    implementation(libs.spring.boot.starter.validation)
+    // Lets Jackson build Kotlin classes and reject JSON where a non-null field is missing
+    runtimeOnly(libs.jackson.kotlin)
+
     implementation(libs.spring.boot.starter.data.jpa)
     runtimeOnly(libs.postgresql)
 
