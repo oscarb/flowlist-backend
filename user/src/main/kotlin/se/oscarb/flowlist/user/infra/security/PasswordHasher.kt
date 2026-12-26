@@ -2,6 +2,7 @@ package se.oscarb.flowlist.user.infra.security
 
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.stereotype.Component
+import java.text.Normalizer
 
 /**
  * Hashes passwords with Argon2id. The result is one string holding the cost settings, the salt
@@ -20,10 +21,13 @@ class PasswordHasher {
 
     fun hash(rawPassword: String): String =
         // Spring declares the result nullable, but it's only null for a null password
-        checkNotNull(argon2.encode(rawPassword)) { "Argon2 returned no hash" }
+        checkNotNull(argon2.encode(normalize(rawPassword))) { "Argon2 returned no hash" }
 
     fun matches(rawPassword: String, hashedPassword: String): Boolean =
-        argon2.matches(rawPassword, hashedPassword)
+        argon2.matches(normalize(rawPassword), hashedPassword)
+
+    /** "å" can be one code point or "a" plus a ring, depending on the device. Both must give the same hash. */
+    private fun normalize(rawPassword: String): String = Normalizer.normalize(rawPassword, Normalizer.Form.NFC)
 
     private companion object {
         const val SALT_BYTES = 16

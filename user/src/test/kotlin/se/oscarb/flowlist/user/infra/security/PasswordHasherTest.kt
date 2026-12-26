@@ -51,6 +51,15 @@ class PasswordHasherTest {
     }
 
     @Test
+    fun `both Unicode forms of a letter are the same password`() {
+        val composed = "bl\u00e5b\u00e4r"
+        val decomposed = "bla\u030aba\u0308r"
+
+        assertTrue(hasher.matches(decomposed, hasher.hash(composed)))
+        assertTrue(hasher.matches(composed, hasher.hash(decomposed)))
+    }
+
+    @Test
     fun `something that isn't an Argon2 hash never matches`() {
         assertFalse(hasher.matches("correct horse", "correct horse"))
     }
