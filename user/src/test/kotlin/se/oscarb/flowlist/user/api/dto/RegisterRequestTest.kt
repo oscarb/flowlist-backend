@@ -39,6 +39,13 @@ class RegisterRequestTest {
     }
 
     @Test
+    fun `a display name has no control characters`() {
+        assertEquals(setOf("displayName"), invalidFields(request(displayName = "An\u0000na")))
+        assertEquals(setOf("displayName"), invalidFields(request(displayName = "An\nna")))
+        assertEquals(emptySet(), invalidFields(request(displayName = "Åsa 😀 李")))
+    }
+
+    @Test
     fun `a password is 15 to 128 characters`() {
         assertEquals(setOf("password"), invalidFields(request(password = "a".repeat(14))))
         assertEquals(emptySet(), invalidFields(request(password = "a".repeat(15))))

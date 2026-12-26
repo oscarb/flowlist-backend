@@ -9,6 +9,9 @@ group = "se.oscarb"
 version = "unspecified"
 
 dependencies {
+    // For the exception handler every module's controllers share
+    implementation(libs.spring.boot.starter.web)
+
     testImplementation(kotlin("test"))
 
     // Doesn't extend implementation, so it needs the BOM itself
