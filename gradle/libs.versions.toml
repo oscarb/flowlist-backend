@@ -1,7 +1,7 @@
 [versions]
 java = "25"
 kotlin = "2.5.0"
-spring-boot = "4.2.0"
+spring-boot = "4.2.1"
 bouncycastle = "1.87"
 mockk = "1.14.13"
 
