@@ -3,6 +3,7 @@ java = "25"
 kotlin = "2.5.0"
 spring-boot = "4.2.0"
 bouncycastle = "1.87"
+mockk = "1.14.13"
 
 [libraries]
 # Gradle plugins, used as dependencies of build-logic (convention plugins)
@@ -49,6 +50,9 @@ spring-rabbit-test = { module = "org.springframework.amqp:spring-rabbit-test" }
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 mockito-core = { module = "org.mockito:mockito-core" }
+# Loaded as a Java agent for MockK
+byte-buddy-agent = { module = "net.bytebuddy:byte-buddy-agent" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }

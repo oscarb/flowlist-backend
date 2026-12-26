@@ -2,9 +2,9 @@ plugins {
     id("flowlist.kotlin-common")
 }
 
-// Load Mockito's inline mock maker as a Java agent at JVM start instead of letting it
+// Load the Java agents of Mockito and MockK (Byte Buddy) at JVM start instead of letting them
 // self-attach, which JDK 21+ warns about and a future JDK will block (JEP 451).
-val mockitoAgent = configurations.create("mockitoAgent")
+val mockAgents = configurations.create("mockAgents")
 
 dependencies {
     "implementation"(libraries.findLibrary("kotlin-reflect").get())
@@ -16,13 +16,14 @@ dependencies {
     "testImplementation"(libraries.findLibrary("junit-platform-launcher").get())
 
     // Doesn't extend implementation, so it needs the BOM itself
-    "mockitoAgent"(platform(libraries.findLibrary("spring-boot-bom").get()))
-    "mockitoAgent"(libraries.findLibrary("mockito-core").get()) { isTransitive = false }
+    "mockAgents"(platform(libraries.findLibrary("spring-boot-bom").get()))
+    "mockAgents"(libraries.findLibrary("mockito-core").get()) { isTransitive = false }
+    "mockAgents"(libraries.findLibrary("byte-buddy-agent").get())
 }
 
 tasks.withType<Test>().configureEach {
-    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${mockitoAgent.asPath}") })
-    // The agent extends the bootstrap classpath, which disables CDS for app classes and
+    jvmArgumentProviders.add(CommandLineArgumentProvider { mockAgents.map { "-javaagent:$it" } })
+    // Mockito's agent extends the bootstrap classpath, which disables CDS for app classes and
     // prints a VM warning. Tests don't benefit from CDS, so switch it off.
     jvmArgs("-Xshare:off")
 

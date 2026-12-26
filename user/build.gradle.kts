@@ -23,6 +23,7 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation(testFixtures(projects.common))
     testImplementation(libs.spring.boot.starter.data.jpa.test)
+    testImplementation(libs.mockk)
 }
 
 tasks.test {
