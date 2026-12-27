@@ -90,7 +90,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       # Runs the VM's own deploy/compose.yml with Postgres, Redis and RabbitMQ, so CI tests the
-      # exact file the VM runs. The passwords are throwaway, generated for this run only.
+      # exact file the VM runs. The secrets are throwaway, generated for this run only.
       - name: Smoke test with deploy/compose.yml
         run: |
           {
@@ -99,7 +99,7 @@ jobs:
             echo "SPRING_PROFILES_ACTIVE=stage"
             echo "HOST_PORT=8080"
             echo "MEM_LIMIT=768m"
-            for name in DB_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD; do
+            for name in DB_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD JWT_SECRET; do
               echo "$name=$(openssl rand -hex 32)"
             done
           } > ci.env

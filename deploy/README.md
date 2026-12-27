@@ -347,6 +347,38 @@ docker compose --project-name flowlist-stage --env-file stage.env exec postgres 
 - A rollback restores the old image, not the old schema, so every migration must also
   work with the previous app version. Rename or drop in steps, over several deploys.
 
+## 12. JWT secret
+
+`JWT_SECRET` signs the access tokens. It must be in both env files before an app version
+that needs it is deployed, or the app won't start and `deploy.sh` rolls back.
+
+From the repo root on the laptop:
+
+```sh
+scp deploy/compose.yml flowlist-vm:~/flowlist/
+```
+
+On the VM:
+
+```sh
+cd ~/flowlist
+for env in stage prod; do
+  # A new value for each environment, and an existing one is kept
+  grep --quiet '^JWT_SECRET=' "$env.env" || echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$env.env"
+done
+grep --count '^JWT_SECRET=.' stage.env prod.env   # 1 for each file; doesn't print the secret
+
+# Checks compose.yml with each env file without starting or printing anything
+docker compose --project-name flowlist-stage --env-file stage.env config --quiet
+docker compose --project-name flowlist-prod  --env-file prod.env  config --quiet
+```
+
+Nothing needs a restart: the next deploy recreates the app with the new variable.
+
+To change the secret (at once if it leaks, because whoever has it can log in as anyone):
+replace the line in the env file, then `up --detach --wait`. Access tokens stop working,
+and the apps get new ones with their refresh token.
+
 ## Day-to-day
 
 ```sh

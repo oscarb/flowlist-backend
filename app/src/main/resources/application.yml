@@ -38,6 +38,14 @@ spring:
     username: ${RABBITMQ_USERNAME}
     password: ${RABBITMQ_PASSWORD}
 
+flowlist:
+  jwt:
+    # 32 random bytes as hex. The app refuses to start without it. Changing it makes every
+    # access token invalid; the apps then get a new one with their refresh token.
+    secret: ${JWT_SECRET}
+    # The same everywhere, so problems with refreshing show up before prod
+    access-token-lifetime: 15m
+
 server:
   tomcat:
     # Default 10. Chrome on Android sends every system language in Accept-Language,

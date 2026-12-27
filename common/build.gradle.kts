@@ -12,6 +12,9 @@ dependencies {
     // For the exception handler every module's controllers share
     implementation(libs.spring.boot.starter.web)
 
+    // For JwtService
+    implementation(libs.spring.security.oauth2.jose)
+
     testImplementation(kotlin("test"))
 
     // Doesn't extend implementation, so it needs the BOM itself

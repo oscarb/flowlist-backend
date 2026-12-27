@@ -13,7 +13,11 @@ import java.net.http.HttpResponse
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = ["APP_REVISION=abc123"])
+@SpringBootTest(
+    webEnvironment = WebEnvironment.RANDOM_PORT,
+    // Environment variables on the VM. Testcontainers replaces the connection settings, but not JWT_SECRET.
+    properties = ["APP_REVISION=abc123", "JWT_SECRET=0000000000000000000000000000000000000000000000000000000000000000"],
+)
 @ActiveProfiles("stage")
 @Import(TestcontainersConfiguration::class)
 class HealthEndpointTest {
@@ -26,7 +30,7 @@ class HealthEndpointTest {
     private fun get(path: String, vararg headers: Pair<String, String>): HttpResponse<String> =
         client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:$port$path"))
-                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .apply { headers.forEach { [name, value] -> header(name, value) } }
                 .build(),
             HttpResponse.BodyHandlers.ofString(),
         )
