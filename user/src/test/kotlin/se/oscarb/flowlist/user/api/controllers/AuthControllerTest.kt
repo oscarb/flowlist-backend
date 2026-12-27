@@ -21,9 +21,11 @@ import se.oscarb.flowlist.common.api.ApiExceptionHandler
 import se.oscarb.flowlist.common.domain.UserId
 import se.oscarb.flowlist.user.domain.AuthenticatedUser
 import se.oscarb.flowlist.user.domain.InvalidCredentialsException
+import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
 import se.oscarb.flowlist.user.domain.User
 import se.oscarb.flowlist.user.service.LoginService
 import se.oscarb.flowlist.user.service.RegistrationService
+import se.oscarb.flowlist.user.service.SessionService
 import java.util.UUID
 import kotlin.test.assertFalse
 
@@ -35,6 +37,7 @@ class AuthControllerTest(
     @Autowired private val mvc: MockMvc,
     @Autowired private val service: RegistrationService,
     @Autowired private val loginService: LoginService,
+    @Autowired private val sessionService: SessionService,
 ) {
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -44,12 +47,15 @@ class AuthControllerTest(
 
         @Bean
         fun loginService() = mockk<LoginService>()
+
+        @Bean
+        fun sessionService() = mockk<SessionService>(relaxUnitFun = true)
     }
 
     @BeforeEach
     fun resetMocks() {
         clearMocks(service, answers = false)
-        clearMocks(loginService)
+        clearMocks(loginService, sessionService)
     }
 
     @Test
@@ -148,6 +154,57 @@ class AuthControllerTest(
         }
 
         verify(exactly = 0) { loginService.login(any(), any()) }
+    }
+
+    @Test
+    fun `a refresh gives 200 with the new tokens and the user`() {
+        val user = User(UserId(UUID.randomUUID()), "Anna", "anna@example.com", hasEmailVerified = true)
+        every { sessionService.refresh("old") } returns
+            AuthenticatedUser(user, accessToken = "access", refreshToken = "new")
+
+        postToken("refresh", "old").andExpect {
+            status { isOk() }
+            jsonPath("$.accessToken") { value("access") }
+            jsonPath("$.refreshToken") { value("new") }
+            jsonPath("$.user.email") { value("anna@example.com") }
+        }
+    }
+
+    @Test
+    fun `a failed refresh gives 401 as Problem Details`() {
+        every { sessionService.refresh(any()) } throws InvalidRefreshTokenException()
+
+        postToken("refresh", "old").andExpect {
+            status { isUnauthorized() }
+            content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
+            jsonPath("$.code") { value("INVALID_REFRESH_TOKEN") }
+        }
+    }
+
+    @Test
+    fun `a logout gives 204 without a body`() {
+        postToken("logout", "token").andExpect {
+            status { isNoContent() }
+            content { string("") }
+        }
+
+        verify(exactly = 1) { sessionService.logout("token") }
+    }
+
+    @Test
+    fun `a refresh or logout with a blank token gives 400`() {
+        for (endpoint in listOf("refresh", "logout")) {
+            postToken(endpoint, " ").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("VALIDATION_ERROR") }
+                jsonPath("$.errors[0].field") { value("refreshToken") }
+            }
+        }
+    }
+
+    private fun postToken(endpoint: String, refreshToken: String) = mvc.post("/api/auth/$endpoint") {
+        contentType = MediaType.APPLICATION_JSON
+        content = """{"refreshToken":"$refreshToken"}"""
     }
 
     private fun login(email: String, password: String) = mvc.post("/api/auth/login") {

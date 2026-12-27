@@ -17,7 +17,7 @@ import se.oscarb.flowlist.common.infra.security.JwtService
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
-/** Register, verify and log in through the whole app, from JSON to Postgres. */
+/** Register, verify, log in, refresh and log out through the whole app, from JSON to Postgres. */
 @SpringBootTest
 @Import(TestcontainersConfiguration::class)
 class LoginFlowTest(
@@ -66,6 +66,21 @@ class LoginFlowTest(
         assertEquals(unverified, wrongPassword)
         assertEquals(unverified, unknownEmail)
         assertEquals(0, sessionCount())
+    }
+
+    @Test
+    fun `a session can be refreshed until the user logs out`() {
+        verifyEmails()
+        val first: String = JsonPath.read(login("anna@example.com", PASSWORD).second, "$.refreshToken")
+
+        val [refreshStatus, body] = post("/api/auth/refresh", """{"refreshToken":"$first"}""")
+        val second: String = JsonPath.read(body, "$.refreshToken")
+        val [logoutStatus, _] = post("/api/auth/logout", """{"refreshToken":"$second"}""")
+        val [afterLogoutStatus, _] = post("/api/auth/refresh", """{"refreshToken":"$second"}""")
+
+        assertEquals(200, refreshStatus)
+        assertEquals(204, logoutStatus)
+        assertEquals(401, afterLogoutStatus)
     }
 
     /** There's no endpoint for it until lesson 3.14. */

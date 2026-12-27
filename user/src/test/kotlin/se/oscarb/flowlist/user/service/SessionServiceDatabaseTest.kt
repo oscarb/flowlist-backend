@@ -16,7 +16,10 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import se.oscarb.flowlist.common.infra.security.JwtService
 import se.oscarb.flowlist.common.testing.PostgresTestConfiguration
+import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
 import se.oscarb.flowlist.user.domain.User
+import se.oscarb.flowlist.user.infra.database.entities.RefreshTokenEntity
+import se.oscarb.flowlist.user.infra.database.entities.SessionEntity
 import se.oscarb.flowlist.user.infra.database.entities.UserEntity
 import se.oscarb.flowlist.user.infra.database.mappers.toUser
 import se.oscarb.flowlist.user.infra.database.repositories.RefreshTokenRepository
@@ -25,6 +28,10 @@ import se.oscarb.flowlist.user.infra.database.repositories.UserRepository
 import se.oscarb.flowlist.user.infra.security.RefreshTokenGenerator
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -104,6 +111,110 @@ class SessionServiceDatabaseTest(
 
         assertEquals(0, sessions.count())
     }
+
+    @Test
+    fun `a refresh gives new tokens in the same session`() {
+        val user = saveUser()
+        val old = service.startSession(user)
+
+        val [refreshedUser, accessToken, refreshToken] = service.refresh(old.refreshToken)
+
+        assertEquals(user, refreshedUser)
+        assertEquals(user.id, jwtService.userIdFrom(accessToken))
+        assertNotEquals(old.refreshToken, refreshToken)
+        assertEquals(1, sessions.count())
+        assertNotNull(find(old.refreshToken).usedAt)
+        // The new one works too
+        service.refresh(refreshToken)
+    }
+
+    @Test
+    fun `using a token twice revokes its session, including the newer token`() {
+        val user = saveUser()
+        val old = service.startSession(user)
+        val laptop = service.startSession(user)
+        val new = service.refresh(old.refreshToken)
+
+        assertRejected(old.refreshToken)
+
+        assertNotNull(find(old.refreshToken).session.revokedAt)
+        assertRejected(new.refreshToken)
+        // Other sessions of the same user keep working
+        service.refresh(laptop.refreshToken)
+    }
+
+    @Test
+    fun `only one of several simultaneous refreshes succeeds`() {
+        val token = service.startSession(saveUser()).refreshToken
+        val requests = 8
+        val everyoneIsReady = CyclicBarrier(requests)
+        // Hashing comes right before the lookup, so all of them look the token up at the same time
+        every { generator.hash(token) } answers {
+            everyoneIsReady.await(30, TimeUnit.SECONDS)
+            callOriginal()
+        }
+
+        val results = Executors.newFixedThreadPool(requests).use { executor ->
+            executor.invokeAll(List(requests) { Callable { runCatching { service.refresh(token) } } })
+                .map { it.get() }
+        }
+
+        assertEquals(1, results.count { it.isSuccess })
+        val failures = results.mapNotNull { it.exceptionOrNull() }
+        assertTrue(failures.all { it is InvalidRefreshTokenException }, "failed with $failures")
+        assertNotNull(sessions.findAll().single().revokedAt)
+    }
+
+    @Test
+    fun `an expired and an unknown token are rejected`() {
+        val session = sessions.save(SessionEntity(saveUser().id.value))
+        val expired = generator.generate()
+        refreshTokens.save(RefreshTokenEntity(session, generator.hash(expired), Instant.now().minusSeconds(1)))
+
+        assertRejected(expired)
+        assertRejected("unknown")
+    }
+
+    @Test
+    fun `logout ends only that session`() {
+        val user = saveUser()
+        val phone = service.startSession(user)
+        val laptop = service.startSession(user)
+
+        service.logout(phone.refreshToken)
+
+        assertRejected(phone.refreshToken)
+        service.refresh(laptop.refreshToken)
+    }
+
+    @Test
+    fun `logout with a used token also ends the session`() {
+        val old = service.startSession(saveUser())
+        val new = service.refresh(old.refreshToken)
+
+        service.logout(old.refreshToken)
+
+        assertRejected(new.refreshToken)
+    }
+
+    @Test
+    fun `logging out again or with an unknown token does nothing`() {
+        val token = service.startSession(saveUser()).refreshToken
+        service.logout(token)
+        val revokedAt = find(token).session.revokedAt
+
+        service.logout(token)
+        service.logout("unknown")
+
+        assertEquals(revokedAt, find(token).session.revokedAt)
+    }
+
+    private fun assertRejected(refreshToken: String) {
+        assertThrows<InvalidRefreshTokenException> { service.refresh(refreshToken) }
+    }
+
+    private fun find(refreshToken: String): RefreshTokenEntity =
+        assertNotNull(refreshTokens.findByHashedToken(generator.hash(refreshToken)))
 
     private fun saveUser(): User =
         users.save(UserEntity("anna@example.com", "Anna", "not-a-real-hash", hasEmailVerified = true)).toUser()

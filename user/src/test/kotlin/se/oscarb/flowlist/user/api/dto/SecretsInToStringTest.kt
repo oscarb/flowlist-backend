@@ -18,6 +18,11 @@ class SecretsInToStringTest {
     }
 
     @Test
+    fun `a refresh token request hides the token`() {
+        assertFalse("s3cret" in RefreshTokenRequest("s3cret").toString())
+    }
+
+    @Test
     fun `an authenticated user and its DTO hide the tokens`() {
         val user = User(UserId(UUID.randomUUID()), "Anna", "anna@example.com", hasEmailVerified = true)
         val authenticated = AuthenticatedUser(user, accessToken = "s3cret-access", refreshToken = "s3cret-refresh")
