@@ -45,6 +45,9 @@ flowlist:
     secret: ${JWT_SECRET}
     # The same everywhere, so problems with refreshing show up before prod
     access-token-lifetime: 15m
+  session:
+    # Each refresh starts a new period, so this is how long someone can stay away and still be logged in
+    refresh-token-lifetime: 30d
 
 server:
   tomcat:
