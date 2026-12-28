@@ -18,7 +18,7 @@ class RefreshTokenGenerator {
     }
 
     /**
-     * SHA-256 without a salt, unlike passwords: a random token can't be guessed, so a slow hash
+     * SHA-256 without a key or salt, unlike login codes: a random token can't be guessed, so a slow hash
      * adds nothing, and the same token must always give the same hash to be found.
      */
     fun hash(rawToken: String): ByteArray =

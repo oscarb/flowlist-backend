@@ -3,8 +3,11 @@ package se.oscarb.flowlist.user.infra.database.repositories
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.context.annotation.Import
 import org.springframework.dao.DataIntegrityViolationException
 import se.oscarb.flowlist.common.domain.UserId
@@ -13,11 +16,14 @@ import se.oscarb.flowlist.user.domain.User
 import se.oscarb.flowlist.user.infra.database.entities.UserEntity
 import se.oscarb.flowlist.user.infra.database.mappers.toUser
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @DataJpaTest
 @Import(PostgresTestConfiguration::class)
+@ExtendWith(OutputCaptureExtension::class)
 class UserRepositoryTest(
     @Autowired private val users: UserRepository,
     @Autowired private val entityManager: EntityManager,
@@ -36,7 +42,6 @@ class UserRepositoryTest(
             id = UserId(assertNotNull(saved.id)),
             displayName = "Anna",
             email = "anna@example.com",
-            hasEmailVerified = false,
         )
         assertEquals(expected, found)
     }
@@ -47,12 +52,15 @@ class UserRepositoryTest(
     }
 
     @Test
-    fun `a duplicate email surfaces as Spring's DataIntegrityViolationException`() {
+    fun `a duplicate email is rejected without logging whose it was`(output: CapturedOutput) {
         users.saveAndFlush(user(email = "anna@example.com"))
 
         assertThrows<DataIntegrityViolationException> {
             users.saveAndFlush(user(email = "anna@example.com"))
         }
+
+        assertTrue("users_email_key" in output)
+        assertFalse("anna@example.com" in output)
     }
 
     @Test
@@ -61,5 +69,5 @@ class UserRepositoryTest(
     }
 
     private fun user(email: String, displayName: String = "Anna") =
-        UserEntity(email = email, displayName = displayName, hashedPassword = "not-a-real-hash")
+        UserEntity(email = email, displayName = displayName)
 }

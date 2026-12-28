@@ -2,7 +2,6 @@
 java = "25"
 kotlin = "2.5.0"
 spring-boot = "4.2.1"
-bouncycastle = "1.87"
 mockk = "1.14.13"
 
 [libraries]
@@ -30,12 +29,8 @@ spring-boot-starter-validation = { module = "org.springframework.boot:spring-boo
 spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
 spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket" }
 
-# Password hashing only. The security starter would also lock every endpoint behind a login
-spring-security-crypto = { module = "org.springframework.security:spring-security-crypto" }
-# Creates and verifies JWTs (wraps Nimbus). On its own it doesn't lock any endpoints either
+# Creates and verifies JWTs (wraps Nimbus). The security starter would also lock every endpoint behind a login
 spring-security-oauth2-jose = { module = "org.springframework.security:spring-security-oauth2-jose" }
-# Does the Argon2 work for spring-security-crypto. Not in the Spring Boot BOM
-bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 jackson-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 thymeleaf-extras-springsecurity6 = { module = "org.thymeleaf.extras:thymeleaf-extras-springsecurity6" }

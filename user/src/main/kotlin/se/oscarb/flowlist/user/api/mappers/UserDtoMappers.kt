@@ -9,7 +9,6 @@ fun User.toUserDto(): UserDto = UserDto(
     id = id.value,
     email = email,
     displayName = displayName,
-    hasEmailVerified = hasEmailVerified,
 )
 
 fun AuthenticatedUser.toAuthenticatedUserDto(): AuthenticatedUserDto = AuthenticatedUserDto(

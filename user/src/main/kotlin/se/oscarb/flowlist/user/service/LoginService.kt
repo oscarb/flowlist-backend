@@ -1,37 +1,94 @@
 package se.oscarb.flowlist.user.service
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import se.oscarb.flowlist.user.domain.AuthenticatedUser
-import se.oscarb.flowlist.user.domain.InvalidCredentialsException
+import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
+import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
+import se.oscarb.flowlist.user.domain.LoginCodeSender
 import se.oscarb.flowlist.user.domain.normalizeEmail
+import se.oscarb.flowlist.user.infra.database.entities.UserEntity
 import se.oscarb.flowlist.user.infra.database.mappers.toUser
+import se.oscarb.flowlist.user.infra.database.repositories.LoginCodeRepository
 import se.oscarb.flowlist.user.infra.database.repositories.UserRepository
-import se.oscarb.flowlist.user.infra.security.PasswordHasher
+import se.oscarb.flowlist.user.infra.security.LoginCodeGenerator
+import java.security.MessageDigest
+import java.time.Instant
 
-/** Login with email and password. */
+/** Login and sign-up in one: whoever can read the email's inbox gets in (ADR-026). */
 @Service
+@EnableConfigurationProperties(LoginCodeProperties::class)
 class LoginService(
     private val users: UserRepository,
-    private val passwordHasher: PasswordHasher,
+    private val loginCodes: LoginCodeRepository,
+    private val loginCodeGenerator: LoginCodeGenerator,
+    private val loginCodeSender: LoginCodeSender,
     private val sessionService: SessionService,
+    private val properties: LoginCodeProperties,
 ) {
 
-    /** Compared against when the email is unknown, so that takes as long as a wrong password. */
-    private val dummyHash = passwordHasher.hash("no account has this password")
+    /**
+     * Sends a new code, which replaces an earlier one. Never looks for an account, so it can't
+     * reveal whether there is one.
+     *
+     * Not @Transactional: the code must be saved before it's sent, and sending can be slow.
+     */
+    fun requestCode(email: String) {
+        val normalizedEmail = normalizeEmail(email)
+        val code = loginCodeGenerator.generate()
+
+        loginCodes.replace(
+            email = normalizedEmail,
+            hashedCode = loginCodeGenerator.hash(normalizedEmail, code),
+            attempts = MAX_ATTEMPTS,
+            expiresAt = Instant.now() + properties.lifetime,
+        )
+        loginCodeSender.send(normalizedEmail, code)
+    }
 
     /**
-     * Not @Transactional: checking the password is slow, and would hold a database connection meanwhile.
+     * Exchanges a code for a session, and creates the account if the email is new. [displayName] is
+     * only used for a new account.
      *
-     * @throws InvalidCredentialsException for an unknown email, a wrong password or an unverified email
+     * noRollbackFor: a wrong guess must stay counted although the request fails. A caller with its
+     * own transaction would roll it back anyway, so don't call this from one.
+     *
+     * @throws InvalidLoginCodeException if the code is wrong, used, expired or blocked
+     * @throws DisplayNameRequiredException if the code is right but a new account needs a name. This
+     * does roll back, so the same code can be sent again with the name.
      */
-    fun login(email: String, password: String): AuthenticatedUser {
-        val user = users.findByEmail(normalizeEmail(email))
+    @Transactional(noRollbackFor = [InvalidLoginCodeException::class])
+    fun login(email: String, code: String, displayName: String?): AuthenticatedUser {
+        val normalizedEmail = normalizeEmail(email)
 
-        // Always runs, before any other check: returning early would reveal the reason by response time
-        val passwordMatches = passwordHasher.matches(password, user?.hashedPassword ?: dummyHash)
+        // Before looking at the code, or simultaneous guesses could all pass the limit
+        val mayGuess = loginCodes.useAttempt(normalizedEmail, Instant.now()) == 1
+        if (!mayGuess) throw InvalidLoginCodeException()
 
-        if (user == null || !passwordMatches || !user.hasEmailVerified) throw InvalidCredentialsException()
+        val expected = loginCodes.findByEmail(normalizedEmail)?.hashedCode
+        // isEqual takes the same time wherever the first difference is
+        if (!MessageDigest.isEqual(expected, loginCodeGenerator.hash(normalizedEmail, code))) {
+            throw InvalidLoginCodeException()
+        }
 
+        // No race for the email: the code's row is locked, so only one login per email gets here at a time
+        val user = users.findByEmail(normalizedEmail)
+            ?: users.save(UserEntity(normalizedEmail, displayName?.trim() ?: throw DisplayNameRequiredException()))
+
+        loginCodes.delete(normalizedEmail)
         return sessionService.startSession(user.toUser())
+    }
+
+    /** Expired codes are rejected anyway; this removes the emails of people who never signed up. */
+    @Scheduled(cron = "0 0 * * * *")
+    fun deleteExpiredCodes() {
+        loginCodes.deleteExpired(Instant.now())
+    }
+
+    private companion object {
+        /** With a million codes, five guesses give a 1 in 200,000 chance. */
+        const val MAX_ATTEMPTS = 5
     }
 }

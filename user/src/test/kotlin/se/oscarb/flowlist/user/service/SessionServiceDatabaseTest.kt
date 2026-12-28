@@ -217,5 +217,5 @@ class SessionServiceDatabaseTest(
         assertNotNull(refreshTokens.findByHashedToken(generator.hash(refreshToken)))
 
     private fun saveUser(): User =
-        users.save(UserEntity("anna@example.com", "Anna", "not-a-real-hash", hasEmailVerified = true)).toUser()
+        users.save(UserEntity("anna@example.com", "Anna")).toUser()
 }

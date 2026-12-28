@@ -6,5 +6,4 @@ data class UserDto(
     val id: UUID,
     val email: String,
     val displayName: String,
-    val hasEmailVerified: Boolean,
 )

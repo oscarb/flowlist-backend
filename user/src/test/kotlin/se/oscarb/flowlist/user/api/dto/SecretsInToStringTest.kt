@@ -9,12 +9,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/** Whatever ends up in a log line must not contain a password or token. */
+/** Whatever ends up in a log line must not contain a login code or token. */
 class SecretsInToStringTest {
 
     @Test
-    fun `a login request hides the password`() {
-        assertFalse("s3cret" in LoginRequest("anna@example.com", "s3cret").toString())
+    fun `a login request hides the code`() {
+        assertFalse("012345" in LoginRequest("anna@example.com", "012345", "Anna").toString())
     }
 
     @Test
@@ -24,7 +24,7 @@ class SecretsInToStringTest {
 
     @Test
     fun `an authenticated user and its DTO hide the tokens`() {
-        val user = User(UserId(UUID.randomUUID()), "Anna", "anna@example.com", hasEmailVerified = true)
+        val user = User(UserId(UUID.randomUUID()), "Anna", "anna@example.com")
         val authenticated = AuthenticatedUser(user, accessToken = "s3cret-access", refreshToken = "s3cret-refresh")
         val dto = authenticated.toAuthenticatedUserDto()
 

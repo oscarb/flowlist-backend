@@ -27,7 +27,6 @@ class UserEntityTest(
         val found = assertNotNull(entityManager.find(UserEntity::class.java, saved.id))
         assertEquals(7, found.id?.version())
         assertEquals("anna@example.com", found.email)
-        assertEquals(false, found.hasEmailVerified)
         assertNotNull(found.createdAt)
         assertNotNull(found.updatedAt)
     }
@@ -54,7 +53,7 @@ class UserEntityTest(
 
     /** Flushes, so the INSERT and its constraint errors happen here and not at commit. */
     private fun save(email: String, displayName: String = "Anna"): UserEntity {
-        val user = UserEntity(email = email, displayName = displayName, hashedPassword = "not-a-real-hash")
+        val user = UserEntity(email = email, displayName = displayName)
         entityManager.persist(user)
         entityManager.flush()
         return user

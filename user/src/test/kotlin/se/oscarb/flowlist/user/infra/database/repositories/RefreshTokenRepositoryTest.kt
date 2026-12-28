@@ -104,7 +104,7 @@ class RefreshTokenRepositoryTest(
         get() = (cause as? ConstraintViolationException)?.constraintName
 
     private fun saveUser(email: String = "anna@example.com"): UUID {
-        val user = UserEntity(email = email, displayName = "Anna", hashedPassword = "not-a-real-hash")
+        val user = UserEntity(email = email, displayName = "Anna")
         return assertNotNull(users.saveAndFlush(user).id)
     }
 

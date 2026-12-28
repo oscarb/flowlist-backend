@@ -13,7 +13,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * Turns Spring MVC's own exceptions into Problem Details (RFC 9457) for every module's controllers.
  * The parent class covers the rest, such as 404, 405 and 415.
  *
- * It also keeps passwords out of the logs: without it, Spring logs the rejected values of an
+ * It also keeps login codes and tokens out of the logs: without it, Spring logs the rejected values of an
  * invalid request.
  */
 @RestControllerAdvice
@@ -28,7 +28,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any>? {
         val problem = ex.body
         problem.setProperty("code", "VALIDATION_ERROR")
-        // Never add rejectedValue: it can be a password
+        // Never add rejectedValue: it can be a login code
         problem.setProperty("errors", ex.bindingResult.fieldErrors.map { InvalidField(it.field, it.defaultMessage) })
         return handleExceptionInternal(ex, problem, headers, status, request)
     }

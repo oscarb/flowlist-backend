@@ -16,15 +16,16 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
 import se.oscarb.flowlist.common.api.ApiExceptionHandler
 import se.oscarb.flowlist.common.domain.UserId
 import se.oscarb.flowlist.user.domain.AuthenticatedUser
-import se.oscarb.flowlist.user.domain.InvalidCredentialsException
+import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
+import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
 import se.oscarb.flowlist.user.domain.User
 import se.oscarb.flowlist.user.service.LoginService
-import se.oscarb.flowlist.user.service.RegistrationService
 import se.oscarb.flowlist.user.service.SessionService
 import java.util.UUID
 import kotlin.test.assertFalse
@@ -35,7 +36,6 @@ import kotlin.test.assertFalse
 @ExtendWith(OutputCaptureExtension::class)
 class AuthControllerTest(
     @Autowired private val mvc: MockMvc,
-    @Autowired private val service: RegistrationService,
     @Autowired private val loginService: LoginService,
     @Autowired private val sessionService: SessionService,
 ) {
@@ -43,10 +43,7 @@ class AuthControllerTest(
     @TestConfiguration(proxyBeanMethods = false)
     class Mocks {
         @Bean
-        fun registrationService() = mockk<RegistrationService>(relaxUnitFun = true)
-
-        @Bean
-        fun loginService() = mockk<LoginService>()
+        fun loginService() = mockk<LoginService>(relaxUnitFun = true)
 
         @Bean
         fun sessionService() = mockk<SessionService>(relaxUnitFun = true)
@@ -54,72 +51,41 @@ class AuthControllerTest(
 
     @BeforeEach
     fun resetMocks() {
-        clearMocks(service, answers = false)
-        clearMocks(loginService, sessionService)
+        // Keeps the relaxed answers; the tests stub the others themselves
+        clearMocks(loginService, sessionService, answers = false)
     }
 
     @Test
-    fun `a valid registration gives 202 without a body`() {
-        register("""{"email":"anna@example.com","displayName":"Anna","password":"correct horse battery"}""")
-            .andExpect {
-                status { isAccepted() }
-                content { string("") }
-            }
+    fun `asking for a code gives 202 without a body`() {
+        post("code", """{"email":"anna@example.com"}""").andExpect {
+            status { isAccepted() }
+            content { string("") }
+        }
 
-        verify(exactly = 1) { service.register("anna@example.com", "Anna", "correct horse battery") }
+        verify(exactly = 1) { loginService.requestCode("anna@example.com") }
     }
 
     @Test
-    fun `invalid input gives 400 with an error per field`() {
-        register("""{"email":"anna","displayName":"Anna","password":"too-short"}""")
-            .andExpect {
+    fun `asking for a code with a malformed email gives 400`() {
+        for (email in listOf("", " ", "anna", "anna@", " anna@example.com")) {
+            post("code", """{"email":"$email"}""").andExpect {
                 status { isBadRequest() }
-                content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
-                jsonPath("$.status") { value(400) }
                 jsonPath("$.code") { value("VALIDATION_ERROR") }
-                jsonPath("$.errors.length()") { value(2) }
-                jsonPath("$.errors[?(@.field == 'email')]") { isNotEmpty() }
-                jsonPath("$.errors[?(@.field == 'password')].message") {
-                    value("must be between 15 and 128 characters")
-                }
-            }
-
-        verify(exactly = 0) { service.register(any(), any(), any()) }
-    }
-
-    @Test
-    fun `a rejected password is not in the response or the logs`(output: CapturedOutput) {
-        val body = register("""{"email":"anna@example.com","displayName":"Anna","password":"too-short"}""")
-            .andExpect { status { isBadRequest() } }
-            .andReturn().response.contentAsString
-
-        assertFalse("too-short" in body)
-        assertFalse("too-short" in output)
-    }
-
-    @Test
-    fun `a missing field and broken JSON give 400 without parser details`() {
-        val missingPassword = """{"email":"anna@example.com","displayName":"Anna"}"""
-        val brokenJson = """{"email":"""
-
-        for (body in listOf(missingPassword, brokenJson)) {
-            register(body).andExpect {
-                status { isBadRequest() }
-                content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
-                jsonPath("$.code") { value("MALFORMED_REQUEST") }
-                jsonPath("$.detail") { value("Failed to read request") }
+                jsonPath("$.errors[0].field") { value("email") }
             }
         }
+
+        verify(exactly = 0) { loginService.requestCode(any()) }
     }
 
     @Test
     fun `a login gives 200 with the tokens and the user`() {
         val id = UUID.randomUUID()
-        val user = User(UserId(id), displayName = "Anna", email = "anna@example.com", hasEmailVerified = true)
-        every { loginService.login("anna@example.com", "correct horse battery") } returns
+        val user = User(UserId(id), displayName = "Anna", email = "anna@example.com")
+        every { loginService.login("anna@example.com", "012345", null) } returns
             AuthenticatedUser(user, accessToken = "access", refreshToken = "refresh")
 
-        login("anna@example.com", "correct horse battery").andExpect {
+        login().andExpect {
             status { isOk() }
             jsonPath("$.accessToken") { value("access") }
             jsonPath("$.refreshToken") { value("refresh") }
@@ -129,36 +95,86 @@ class AuthControllerTest(
     }
 
     @Test
-    fun `a failed login gives 401 as Problem Details`() {
-        every { loginService.login(any(), any()) } throws InvalidCredentialsException()
+    fun `an invalid code gives 401 as Problem Details`() {
+        every { loginService.login(any(), any(), any()) } throws InvalidLoginCodeException()
 
-        login("anna@example.com", "wrong").andExpect {
+        login().andExpect {
             status { isUnauthorized() }
             content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
             jsonPath("$.status") { value(401) }
-            jsonPath("$.code") { value("INVALID_CREDENTIALS") }
+            jsonPath("$.code") { value("INVALID_LOGIN_CODE") }
         }
     }
 
     @Test
-    fun `a login with a malformed email or an empty password gives 400`() {
-        for ([email, password, field] in listOf(
-            Triple("anna@example.com ", "correct horse battery", "email"),
-            Triple("anna@example.com", "", "password"),
+    fun `a new account without a name gives 422 as Problem Details`() {
+        every { loginService.login(any(), any(), any()) } throws DisplayNameRequiredException()
+
+        login().andExpect {
+            status { isUnprocessableContent() }
+            content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
+            jsonPath("$.code") { value("DISPLAY_NAME_REQUIRED") }
+        }
+    }
+
+    @Test
+    fun `invalid login input gives 400 and doesn't use up a guess`() {
+        for ([field, response] in listOf(
+            "email" to login(email = "anna@example.com "),
+            "code" to login(code = "12345"),
+            "code" to login(code = "1234567"),
+            "code" to login(code = "12345a"),
+            "displayName" to login(displayName = ""),
+            "displayName" to login(displayName = "   "),
+            "displayName" to login(displayName = "a".repeat(51)),
+            // JSON escapes for NUL and a line break
+            "displayName" to login(displayName = "An\\u0000na"),
+            "displayName" to login(displayName = "An\\nna"),
         )) {
-            login(email, password).andExpect {
+            response.andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value("VALIDATION_ERROR") }
+                jsonPath("$.errors.length()") { value(1) }
                 jsonPath("$.errors[0].field") { value(field) }
             }
         }
 
-        verify(exactly = 0) { loginService.login(any(), any()) }
+        verify(exactly = 0) { loginService.login(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a display name can have other alphabets and emoji`() {
+        val user = User(UserId(UUID.randomUUID()), "Åsa 😀 李", "anna@example.com")
+        every { loginService.login(any(), any(), "Åsa 😀 李") } returns AuthenticatedUser(user, "access", "refresh")
+
+        login(displayName = "Åsa 😀 李").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `a rejected code is not in the response or the logs`(output: CapturedOutput) {
+        val body = login(code = "9876543")
+            .andExpect { status { isBadRequest() } }
+            .andReturn().response.contentAsString
+
+        assertFalse("9876543" in body)
+        assertFalse("9876543" in output)
+    }
+
+    @Test
+    fun `a missing field and broken JSON give 400 without parser details`() {
+        for (body in listOf("""{"email":"anna@example.com"}""", """{"email":""")) {
+            post("login", body).andExpect {
+                status { isBadRequest() }
+                content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.code") { value("MALFORMED_REQUEST") }
+                jsonPath("$.detail") { value("Failed to read request") }
+            }
+        }
     }
 
     @Test
     fun `a refresh gives 200 with the new tokens and the user`() {
-        val user = User(UserId(UUID.randomUUID()), "Anna", "anna@example.com", hasEmailVerified = true)
+        val user = User(UserId(UUID.randomUUID()), "Anna", "anna@example.com")
         every { sessionService.refresh("old") } returns
             AuthenticatedUser(user, accessToken = "access", refreshToken = "new")
 
@@ -202,17 +218,19 @@ class AuthControllerTest(
         }
     }
 
-    private fun postToken(endpoint: String, refreshToken: String) = mvc.post("/api/auth/$endpoint") {
-        contentType = MediaType.APPLICATION_JSON
-        content = """{"refreshToken":"$refreshToken"}"""
+    private fun postToken(endpoint: String, refreshToken: String) =
+        post(endpoint, """{"refreshToken":"$refreshToken"}""")
+
+    private fun login(
+        email: String = "anna@example.com",
+        code: String = "012345",
+        displayName: String? = null,
+    ): ResultActionsDsl {
+        val name = displayName?.let { ""","displayName":"$it"""" }.orEmpty()
+        return post("login", """{"email":"$email","code":"$code"$name}""")
     }
 
-    private fun login(email: String, password: String) = mvc.post("/api/auth/login") {
-        contentType = MediaType.APPLICATION_JSON
-        content = """{"email":"$email","password":"$password"}"""
-    }
-
-    private fun register(json: String) = mvc.post("/api/auth/register") {
+    private fun post(endpoint: String, json: String) = mvc.post("/api/auth/$endpoint") {
         contentType = MediaType.APPLICATION_JSON
         content = json
     }

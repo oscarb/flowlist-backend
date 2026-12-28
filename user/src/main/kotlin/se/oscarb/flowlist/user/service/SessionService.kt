@@ -19,7 +19,7 @@ import se.oscarb.flowlist.user.infra.database.repositories.UserRepository
 import se.oscarb.flowlist.user.infra.security.RefreshTokenGenerator
 import java.time.Instant
 
-/** Issues, renews and revokes tokens. Knows nothing about passwords, so other ways to log in can use it too. */
+/** Issues, renews and revokes tokens. Knows nothing about login codes, so other ways to log in can use it too. */
 @Service
 @EnableConfigurationProperties(SessionProperties::class)
 class SessionService(

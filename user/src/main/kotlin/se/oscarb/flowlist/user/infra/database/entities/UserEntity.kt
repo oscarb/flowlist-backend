@@ -13,9 +13,9 @@ import java.util.UUID
 
 /**
  * A row in `user_service.users`. Constraints and indexes are in the Flyway migration.
+ * Only created after a login code has proven who owns the email (ADR-026).
  *
- * Not a data class: its `toString()` would print the password hash, and its `equals()`
- * would change when Hibernate assigns the id.
+ * Not a data class: its `equals()` would change when Hibernate assigns the id.
  */
 @Entity
 @Table(name = "users", schema = "user_service")
@@ -23,8 +23,6 @@ class UserEntity(
     /** Always lowercase; the database rejects anything else. */
     var email: String,
     var displayName: String,
-    var hashedPassword: String,
-    var hasEmailVerified: Boolean = false,
 ) {
     /**
      * Null until saved. Only Hibernate sets it: with an id assigned in code,

@@ -9,5 +9,4 @@ fun UserEntity.toUser(): User = User(
     id = UserId(checkNotNull(id) { "UserEntity has no id; save it before mapping" }),
     displayName = displayName,
     email = email,
-    hasEmailVerified = hasEmailVerified,
 )
