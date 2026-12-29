@@ -1,11 +1,15 @@
 package se.oscarb.flowlist.user.service
 
+import io.mockk.clearMocks
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Propagation
@@ -16,9 +20,11 @@ import se.oscarb.flowlist.user.domain.AuthenticatedUser
 import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
 import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.LoginCodeSender
+import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
 import se.oscarb.flowlist.user.infra.database.repositories.LoginCodeRepository
 import se.oscarb.flowlist.user.infra.database.repositories.SessionRepository
 import se.oscarb.flowlist.user.infra.database.repositories.UserRepository
+import se.oscarb.flowlist.user.infra.ratelimit.LoginCodeRateLimiter
 import se.oscarb.flowlist.user.infra.security.LoginCodeGenerator
 import se.oscarb.flowlist.user.infra.security.RefreshTokenGenerator
 import java.time.Duration
@@ -56,6 +62,7 @@ import kotlin.test.assertTrue
 class LoginServiceDatabaseTest(
     @Autowired private val service: LoginService,
     @Autowired private val inbox: Inbox,
+    @Autowired private val rateLimiter: LoginCodeRateLimiter,
     @Autowired private val users: UserRepository,
     @Autowired private val sessions: SessionRepository,
     @Autowired private val loginCodes: LoginCodeRepository,
@@ -74,8 +81,16 @@ class LoginServiceDatabaseTest(
         fun codeFor(email: String): String = codes.getValue(email)
     }
 
+    /** Allows everything unless a test says otherwise. LoginCodeRateLimiterTest tests the real one. */
+    @TestConfiguration(proxyBeanMethods = false)
+    class RateLimiterMock {
+        @Bean
+        fun rateLimiter() = mockk<LoginCodeRateLimiter>(relaxUnitFun = true)
+    }
+
     @AfterEach
     fun cleanUp() {
+        clearMocks(rateLimiter)
         users.deleteAll()
         jdbc.update("DELETE FROM user_service.login_codes")
     }
@@ -154,6 +169,17 @@ class LoginServiceDatabaseTest(
 
         assertRejected(old)
         service.login(ANNA, new, "Anna")
+    }
+
+    @Test
+    fun `a request over the limit sends nothing and keeps the last code usable`() {
+        val code = requestCode()
+        every { rateLimiter.count(ANNA) } throws TooManyLoginCodesException(Duration.ofMinutes(1))
+
+        assertThrows<TooManyLoginCodesException> { service.requestCode("Anna@Example.com") }
+
+        assertEquals(code, inbox.codeFor(ANNA))
+        service.login(ANNA, code, "Anna")
     }
 
     @Test

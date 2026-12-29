@@ -8,11 +8,14 @@ import se.oscarb.flowlist.user.domain.AuthenticatedUser
 import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
 import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.LoginCodeSender
+import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
+import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
 import se.oscarb.flowlist.user.domain.normalizeEmail
 import se.oscarb.flowlist.user.infra.database.entities.UserEntity
 import se.oscarb.flowlist.user.infra.database.mappers.toUser
 import se.oscarb.flowlist.user.infra.database.repositories.LoginCodeRepository
 import se.oscarb.flowlist.user.infra.database.repositories.UserRepository
+import se.oscarb.flowlist.user.infra.ratelimit.LoginCodeRateLimiter
 import se.oscarb.flowlist.user.infra.security.LoginCodeGenerator
 import java.security.MessageDigest
 import java.time.Instant
@@ -25,6 +28,7 @@ class LoginService(
     private val loginCodes: LoginCodeRepository,
     private val loginCodeGenerator: LoginCodeGenerator,
     private val loginCodeSender: LoginCodeSender,
+    private val rateLimiter: LoginCodeRateLimiter,
     private val sessionService: SessionService,
     private val properties: LoginCodeProperties,
 ) {
@@ -34,9 +38,14 @@ class LoginService(
      * reveal whether there is one.
      *
      * Not @Transactional: the code must be saved before it's sent, and sending can be slow.
+     *
+     * @throws TooManyLoginCodesException if the email has had too many codes. The last one still works.
+     * @throws LoginCodesUnavailableException if codes can't be counted right now
      */
     fun requestCode(email: String) {
         val normalizedEmail = normalizeEmail(email)
+        // First, so that a blocked request doesn't replace a code that still works
+        rateLimiter.count(normalizedEmail)
         val code = loginCodeGenerator.generate()
 
         loginCodes.replace(

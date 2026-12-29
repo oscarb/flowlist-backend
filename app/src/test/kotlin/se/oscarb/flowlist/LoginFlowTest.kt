@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.context.annotation.Import
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
@@ -30,6 +31,7 @@ import kotlin.test.assertNotNull
 class LoginFlowTest(
     @Autowired context: WebApplicationContext,
     @Autowired private val jdbc: JdbcTemplate,
+    @Autowired private val redis: StringRedisTemplate,
     @Autowired private val jwtService: JwtService,
 ) {
 
@@ -37,9 +39,10 @@ class LoginFlowTest(
     private val mvc: MockMvc = MockMvcBuilders.webAppContextSetup(context).build()
 
     @AfterEach
-    fun deleteUsersAndCodes() {
+    fun deleteUsersCodesAndCounters() {
         jdbc.update("DELETE FROM user_service.users")
         jdbc.update("DELETE FROM user_service.login_codes")
+        redis.delete(redis.keys("rate-limit:*"))
     }
 
     @Test
@@ -71,6 +74,19 @@ class LoginFlowTest(
         assertEquals(wrong, used)
         assertEquals(wrong, neverRequested)
         assertEquals(1, sessionCount())
+    }
+
+    @Test
+    fun `the sixth code in an hour gets the same 429 with and without an account`(output: CapturedOutput) {
+        login("anna@example.com", requestCode("anna@example.com", output), "Anna")
+        repeat(4) { requestCode("Anna@Example.com", output) }
+        repeat(5) { requestCode("nobody@example.com", output) }
+
+        val withAccount = post("/api/auth/code", """{"email":"anna@example.com"}""")
+        val withoutAccount = post("/api/auth/code", """{"email":"nobody@example.com"}""")
+
+        assertEquals(429, withAccount.first)
+        assertEquals(withAccount, withoutAccount)
     }
 
     @Test

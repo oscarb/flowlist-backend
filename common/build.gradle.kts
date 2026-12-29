@@ -22,6 +22,7 @@ dependencies {
     testFixturesImplementation(libs.spring.boot.starter.test)
     testFixturesImplementation(libs.spring.boot.testcontainers)
     testFixturesImplementation(libs.testcontainers.postgresql)
+    testFixturesImplementation(libs.testcontainers.redis)
     // Runs the migrations on the test's classpath, like the app does at startup
     testFixturesRuntimeOnly(libs.spring.boot.starter.flyway)
     testFixturesRuntimeOnly(libs.flyway.database.postgresql)

@@ -24,9 +24,12 @@ import se.oscarb.flowlist.user.domain.AuthenticatedUser
 import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
 import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
+import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
+import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
 import se.oscarb.flowlist.user.domain.User
 import se.oscarb.flowlist.user.service.LoginService
 import se.oscarb.flowlist.user.service.SessionService
+import java.time.Duration
 import java.util.UUID
 import kotlin.test.assertFalse
 
@@ -53,6 +56,8 @@ class AuthControllerTest(
     fun resetMocks() {
         // Keeps the relaxed answers; the tests stub the others themselves
         clearMocks(loginService, sessionService, answers = false)
+        // Except this one, because some tests make it throw
+        every { loginService.requestCode(any()) } returns Unit
     }
 
     @Test
@@ -76,6 +81,32 @@ class AuthControllerTest(
         }
 
         verify(exactly = 0) { loginService.requestCode(any()) }
+    }
+
+    @Test
+    fun `too many codes gives 429 with the seconds to wait`() {
+        every { loginService.requestCode(any()) } throws TooManyLoginCodesException(Duration.ofMinutes(2))
+
+        post("code", """{"email":"anna@example.com"}""").andExpect {
+            status { isTooManyRequests() }
+            header { string("Retry-After", "120") }
+            content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
+            jsonPath("$.status") { value(429) }
+            jsonPath("$.code") { value("TOO_MANY_LOGIN_CODES") }
+        }
+    }
+
+    @Test
+    fun `codes that can't be counted give 503 without details`() {
+        every { loginService.requestCode(any()) } throws LoginCodesUnavailableException(RuntimeException("redis:6379"))
+
+        val body = post("code", """{"email":"anna@example.com"}""").andExpect {
+            status { isServiceUnavailable() }
+            content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
+            jsonPath("$.code") { value("LOGIN_CODES_UNAVAILABLE") }
+        }.andReturn().response.contentAsString
+
+        assertFalse("redis" in body)
     }
 
     @Test

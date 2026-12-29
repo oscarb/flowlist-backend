@@ -25,8 +25,7 @@ dependencies {
     implementation(projects.user)
 
     implementation(libs.spring.boot.starter.actuator)
-    // In app for now (it owns the config); they move to the modules that first use them
-    implementation(libs.spring.boot.starter.data.redis)
+    // In app for now (it owns the config); it moves to the module that first uses it
     implementation(libs.spring.boot.starter.rabbitmq)
     // Runs the SQL files in each module's src/main/resources/db/migration at startup
     implementation(libs.spring.boot.starter.flyway)
@@ -34,6 +33,7 @@ dependencies {
 
     testImplementation(testFixtures(projects.common))
     testImplementation(libs.spring.boot.starter.data.jpa)
+    testImplementation(libs.spring.boot.starter.data.redis)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.rabbitmq)

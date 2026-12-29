@@ -16,11 +16,15 @@ dependencies {
 
     implementation(libs.spring.boot.starter.data.jpa)
     runtimeOnly(libs.postgresql)
+    // Rate limit counters
+    implementation(libs.spring.boot.starter.data.redis)
 
     testImplementation(kotlin("test"))
     testImplementation(testFixtures(projects.common))
     testImplementation(libs.spring.boot.starter.data.jpa.test)
+    testImplementation(libs.spring.boot.starter.data.redis.test)
     testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.testcontainers.redis)
     testImplementation(libs.mockk)
 }
 

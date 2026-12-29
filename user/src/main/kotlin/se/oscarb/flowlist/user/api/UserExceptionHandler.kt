@@ -1,12 +1,18 @@
 package se.oscarb.flowlist.user.api
 
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
 import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
+import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
+import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
 
 /** Turns this module's own exceptions into Problem Details. `ApiExceptionHandler` in `common` covers Spring's. */
 @RestControllerAdvice
@@ -34,4 +40,29 @@ class UserExceptionHandler {
             HttpStatus.UNAUTHORIZED,
             "The session has ended, log in again",
         ).apply { setProperty("code", "INVALID_REFRESH_TOKEN") }
+
+    @ExceptionHandler(TooManyLoginCodesException::class)
+    fun handleTooManyLoginCodes(e: TooManyLoginCodesException): ResponseEntity<ProblemDetail> {
+        val problem = ProblemDetail.forStatusAndDetail(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Too many codes requested for this email, use the last one or try again later",
+        ).apply { setProperty("code", "TOO_MANY_LOGIN_CODES") }
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, e.retryAfter.toSeconds().toString())
+            .body(problem)
+    }
+
+    @ExceptionHandler(LoginCodesUnavailableException::class)
+    fun handleLoginCodesUnavailable(e: LoginCodesUnavailableException): ProblemDetail {
+        // Without the stack trace: this repeats for every request while Redis is down
+        log.error("Login codes can't be counted, so none are sent: {}", e.cause.toString())
+        return ProblemDetail.forStatusAndDetail(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Login codes can't be sent right now, try again soon",
+        ).apply { setProperty("code", "LOGIN_CODES_UNAVAILABLE") }
+    }
+
+    private companion object {
+        val log: Logger = LoggerFactory.getLogger(UserExceptionHandler::class.java)
+    }
 }
