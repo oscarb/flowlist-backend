@@ -90,6 +90,25 @@ class LoginFlowTest(
     }
 
     @Test
+    fun `an address that guesses too much is stopped, and its blocked guesses don't count`(output: CapturedOutput) {
+        val code = requestCode("anna@example.com", output)
+        val wrong = if (code == "000000") "000001" else "000000"
+        // Spread over many emails, so the limit of five guesses per code never applies
+        repeat(50) { assertEquals(401, login("user$it@example.com", wrong, ip = "203.0.113.7").first) }
+
+        repeat(5) { assertEquals(429, login("anna@example.com", wrong, ip = "203.0.113.7").first) }
+
+        assertEquals(200, login("anna@example.com", code, "Anna", ip = "203.0.113.8").first)
+    }
+
+    @Test
+    fun `an address can't request codes for endless emails`() {
+        val statuses = List(21) { post("/api/auth/code", """{"email":"user$it@example.com"}""", "203.0.113.7").first }
+
+        assertEquals(List(20) { 202 } + 429, statuses)
+    }
+
+    @Test
     fun `a session can be refreshed until the user logs out`(output: CapturedOutput) {
         val [_, loginBody] = login("anna@example.com", requestCode("anna@example.com", output), "Anna")
         val first: String = JsonPath.read(loginBody, "$.refreshToken")
@@ -113,15 +132,22 @@ class LoginFlowTest(
     private fun sessionCount(): Int? =
         jdbc.queryForObject("SELECT count(*) FROM user_service.sessions", Int::class.java)
 
-    private fun login(email: String, code: String, displayName: String? = null): Pair<Int, String> {
+    private fun login(
+        email: String,
+        code: String,
+        displayName: String? = null,
+        ip: String = "127.0.0.1",
+    ): Pair<Int, String> {
         val name = displayName?.let { ""","displayName":"$it"""" }.orEmpty()
-        return post("/api/auth/login", """{"email":"$email","code":"$code"$name}""")
+        return post("/api/auth/login", """{"email":"$email","code":"$code"$name}""", ip)
     }
 
-    private fun post(path: String, json: String): Pair<Int, String> {
+    /** 127.0.0.1 has no IP limit. */
+    private fun post(path: String, json: String, ip: String = "127.0.0.1"): Pair<Int, String> {
         val response = mvc.post(path) {
             contentType = MediaType.APPLICATION_JSON
             content = json
+            with { it.apply { remoteAddr = ip } }
         }.andReturn().response
         return response.status to response.contentAsString
     }

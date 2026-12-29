@@ -12,6 +12,7 @@ import se.oscarb.flowlist.user.api.dto.LoginCodeRequest
 import se.oscarb.flowlist.user.api.dto.LoginRequest
 import se.oscarb.flowlist.user.api.dto.RefreshTokenRequest
 import se.oscarb.flowlist.user.api.mappers.toAuthenticatedUserDto
+import se.oscarb.flowlist.user.api.ratelimit.IpRateLimit
 import se.oscarb.flowlist.user.service.LoginService
 import se.oscarb.flowlist.user.service.SessionService
 
@@ -24,6 +25,7 @@ class AuthController(
 
     /** Sends a login code. Answers the same for every email, so nobody can find out who has an account. */
     @PostMapping("/code")
+    @IpRateLimit(name = "code", perHour = 20, perDay = 50)
     @ResponseStatus(HttpStatus.ACCEPTED)
     fun requestCode(@Valid @RequestBody request: LoginCodeRequest) {
         loginService.requestCode(request.email)
@@ -31,10 +33,15 @@ class AuthController(
 
     /** Also signs up: a new email gets a 422 first, and then sends the same code with a display name. */
     @PostMapping("/login")
+    @IpRateLimit(name = "login", perHour = 50, perDay = 100)
     fun login(@Valid @RequestBody request: LoginRequest): AuthenticatedUserDto =
         loginService.login(request.email, request.code, request.displayName).toAuthenticatedUserDto()
 
-    /** Each refresh token works once. Using it again ends the session. */
+    /**
+     * Each refresh token works once. Using it again ends the session.
+     *
+     * No IP limit: the token is too long to guess, and apps behind a shared address refresh often.
+     */
     @PostMapping("/refresh")
     fun refresh(@Valid @RequestBody request: RefreshTokenRequest): AuthenticatedUserDto =
         sessionService.refresh(request.refreshToken).toAuthenticatedUserDto()

@@ -13,6 +13,8 @@ import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
 import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
 import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
+import se.oscarb.flowlist.user.domain.TooManyRequestsException
+import java.time.Duration
 
 /** Turns this module's own exceptions into Problem Details. `ApiExceptionHandler` in `common` covers Spring's. */
 @RestControllerAdvice
@@ -42,15 +44,16 @@ class UserExceptionHandler {
         ).apply { setProperty("code", "INVALID_REFRESH_TOKEN") }
 
     @ExceptionHandler(TooManyLoginCodesException::class)
-    fun handleTooManyLoginCodes(e: TooManyLoginCodesException): ResponseEntity<ProblemDetail> {
-        val problem = ProblemDetail.forStatusAndDetail(
-            HttpStatus.TOO_MANY_REQUESTS,
+    fun handleTooManyLoginCodes(e: TooManyLoginCodesException): ResponseEntity<ProblemDetail> =
+        tooManyRequests(
+            "TOO_MANY_LOGIN_CODES",
             "Too many codes requested for this email, use the last one or try again later",
-        ).apply { setProperty("code", "TOO_MANY_LOGIN_CODES") }
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .header(HttpHeaders.RETRY_AFTER, e.retryAfter.toSeconds().toString())
-            .body(problem)
-    }
+            e.retryAfter,
+        )
+
+    @ExceptionHandler(TooManyRequestsException::class)
+    fun handleTooManyRequests(e: TooManyRequestsException): ResponseEntity<ProblemDetail> =
+        tooManyRequests("TOO_MANY_REQUESTS", "Too many requests from your network, try again later", e.retryAfter)
 
     @ExceptionHandler(LoginCodesUnavailableException::class)
     fun handleLoginCodesUnavailable(e: LoginCodesUnavailableException): ProblemDetail {
@@ -61,6 +64,14 @@ class UserExceptionHandler {
             "Login codes can't be sent right now, try again soon",
         ).apply { setProperty("code", "LOGIN_CODES_UNAVAILABLE") }
     }
+
+    private fun tooManyRequests(code: String, detail: String, retryAfter: Duration): ResponseEntity<ProblemDetail> =
+        ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, retryAfter.toSeconds().toString())
+            .body(
+                ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, detail)
+                    .apply { setProperty("code", code) },
+            )
 
     private companion object {
         val log: Logger = LoggerFactory.getLogger(UserExceptionHandler::class.java)

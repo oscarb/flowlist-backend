@@ -26,7 +26,9 @@ import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.InvalidRefreshTokenException
 import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
 import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
+import se.oscarb.flowlist.user.domain.TooManyRequestsException
 import se.oscarb.flowlist.user.domain.User
+import se.oscarb.flowlist.user.infra.ratelimit.IpRateLimiter
 import se.oscarb.flowlist.user.service.LoginService
 import se.oscarb.flowlist.user.service.SessionService
 import java.time.Duration
@@ -41,6 +43,7 @@ class AuthControllerTest(
     @Autowired private val mvc: MockMvc,
     @Autowired private val loginService: LoginService,
     @Autowired private val sessionService: SessionService,
+    @Autowired private val ipRateLimiter: IpRateLimiter,
 ) {
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -50,14 +53,18 @@ class AuthControllerTest(
 
         @Bean
         fun sessionService() = mockk<SessionService>(relaxUnitFun = true)
+
+        @Bean
+        fun ipRateLimiter() = mockk<IpRateLimiter>(relaxUnitFun = true)
     }
 
     @BeforeEach
     fun resetMocks() {
         // Keeps the relaxed answers; the tests stub the others themselves
-        clearMocks(loginService, sessionService, answers = false)
-        // Except this one, because some tests make it throw
+        clearMocks(loginService, sessionService, ipRateLimiter, answers = false)
+        // Except these, because some tests make them throw
         every { loginService.requestCode(any()) } returns Unit
+        every { ipRateLimiter.count(any(), any(), any(), any()) } returns Unit
     }
 
     @Test
@@ -94,6 +101,32 @@ class AuthControllerTest(
             jsonPath("$.status") { value(429) }
             jsonPath("$.code") { value("TOO_MANY_LOGIN_CODES") }
         }
+    }
+
+    @Test
+    fun `too many requests from one address gives 429 before anything else happens`() {
+        every { ipRateLimiter.count(any(), any(), any(), any()) } throws TooManyRequestsException(Duration.ofMinutes(2))
+
+        for (endpoint in listOf("code", "login")) {
+            // Not even valid: the limit comes before the body is read
+            post(endpoint, "{}").andExpect {
+                status { isTooManyRequests() }
+                header { string("Retry-After", "120") }
+                content { contentType(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.code") { value("TOO_MANY_REQUESTS") }
+            }
+        }
+
+        verify(exactly = 0) { loginService.requestCode(any()) }
+        verify(exactly = 0) { loginService.login(any(), any(), any()) }
+    }
+
+    @Test
+    fun `refresh and logout have no IP limit`() {
+        post("refresh", "{}")
+        post("logout", "{}")
+
+        verify(exactly = 0) { ipRateLimiter.count(any(), any(), any(), any()) }
     }
 
     @Test

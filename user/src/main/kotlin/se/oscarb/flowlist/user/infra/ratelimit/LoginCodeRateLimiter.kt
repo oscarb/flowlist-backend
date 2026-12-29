@@ -1,9 +1,7 @@
 package se.oscarb.flowlist.user.infra.ratelimit
 
-import org.springframework.core.io.ClassPathResource
 import org.springframework.dao.DataAccessException
 import org.springframework.data.redis.core.StringRedisTemplate
-import org.springframework.data.redis.core.script.RedisScript
 import org.springframework.stereotype.Component
 import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
 import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
@@ -24,31 +22,21 @@ class LoginCodeRateLimiter(private val redis: StringRedisTemplate) {
      * @throws LoginCodesUnavailableException if Redis doesn't answer or is full
      */
     fun count(normalizedEmail: String) {
-        val keys = WINDOWS.map { "$KEY_PREFIX:${it.name}:$normalizedEmail" }
-        val args = WINDOWS.flatMap { listOf(it.limit.toString(), it.length.toSeconds().toString()) }
-
-        val secondsToWait = try {
-            redis.execute(SCRIPT, keys, *args.toTypedArray())
+        val wait = try {
+            redis.countRequest(KEY_PREFIX, normalizedEmail, WINDOWS)
         } catch (e: DataAccessException) {
             throw LoginCodesUnavailableException(e)
         }
 
-        if (secondsToWait > 0) throw TooManyLoginCodesException(Duration.ofSeconds(secondsToWait))
+        if (wait != null) throw TooManyLoginCodesException(wait)
     }
-
-    /** Starts at the first code, not on the clock. */
-    private class Window(val name: String, val limit: Int, val length: Duration)
 
     private companion object {
         const val KEY_PREFIX = "rate-limit:login-code"
 
         val WINDOWS = listOf(
-            Window("hour", limit = 5, length = Duration.ofHours(1)),
-            Window("day", limit = 10, length = Duration.ofDays(1)),
+            RateLimitWindow("hour", limit = 5, length = Duration.ofHours(1)),
+            RateLimitWindow("day", limit = 10, length = Duration.ofDays(1)),
         )
-
-        // javaObjectType: Spring needs java.lang.Long, not the primitive
-        val SCRIPT: RedisScript<Long> =
-            RedisScript.of(ClassPathResource("redis/rate_limit.lua"), Long::class.javaObjectType)
     }
 }
