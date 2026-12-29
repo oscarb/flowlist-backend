@@ -65,6 +65,16 @@ server:
     # and over the limit Tomcat fails the request with 500 (not 400). The header
     # block is still capped by server.max-http-request-header-size (8 KB).
     max-locale-count: 50
+    remoteip:
+      # Makes request.remoteAddr the caller's address instead of the Docker gateway's. Cloudflare sets
+      # this header. Not X-Forwarded-For: that list starts with whatever the client sent.
+      # Only read when the connection comes from a private address (the default for internal-proxies).
+      # That's safe because the port is only open on the VM's localhost (deploy/compose.yml).
+      remote-ip-header: CF-Connecting-IP
+      # Off. By default, X-Forwarded-Host and -Port are read along with X-Forwarded-Proto, and a client could
+      # then choose the host name in any link the app builds from the request.
+      host-header: ""
+      port-header: ""
 
 management:
   endpoints:
