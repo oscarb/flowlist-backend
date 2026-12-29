@@ -89,7 +89,7 @@ class RefreshTokenRepositoryTest(
         val bob = saveUser("bob@example.com")
         saveToken(saveSession(anna), hash(1))
         saveToken(saveSession(bob), hash(2))
-        // Otherwise Hibernate still holds the rows that the database cascade removes
+        // Otherwise, Hibernate still holds the rows that the database cascade removes
         entityManager.clear()
 
         users.deleteById(anna)

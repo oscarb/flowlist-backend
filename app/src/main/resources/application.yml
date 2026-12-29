@@ -20,7 +20,7 @@ spring:
         # already exists", and Hibernate logs them. Keep personal data out of the logs.
         logServerErrorDetail: false
   jpa:
-    # Otherwise each web request holds a DB connection until the response is written,
+    # Otherwise, each web request holds a DB connection until the response is written,
     # so lazy loading "works" in controllers and hides N+1 queries
     open-in-view: false
     # Flyway owns the schema: SQL files in each module's db/migration/<module>/ folder.
@@ -37,7 +37,7 @@ spring:
       connect-timeout: 1s
       timeout: 1s
       repositories:
-        # We use StringRedisTemplate. Otherwise Spring Data looks for Redis repositories among the JPA ones
+        # We use StringRedisTemplate. Otherwise, Spring Data looks for Redis repositories among the JPA ones
         enabled: false
   rabbitmq:
     host: ${RABBITMQ_HOST}
