@@ -32,6 +32,13 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
+      # Redis runs next to the app and answers within milliseconds. The client's default is to wait
+      # 60 s for a reply, so a hanging Redis would soon block every request thread.
+      connect-timeout: 1s
+      timeout: 1s
+      repositories:
+        # We use StringRedisTemplate. Otherwise Spring Data looks for Redis repositories among the JPA ones
+        enabled: false
   rabbitmq:
     host: ${RABBITMQ_HOST}
     port: ${RABBITMQ_PORT:5672}

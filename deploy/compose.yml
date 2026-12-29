@@ -86,10 +86,11 @@ services:
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
-    # Cache only: no snapshots to disk, so it starts empty after a restart.
+    # Only cache and rate limit counters: no snapshots to disk, so it starts empty after a restart.
     # sh -c reads the password from the environment, so it isn't written into this file's command.
     # maxmemory stays below the container limit: when full, Redis refuses writes instead of
-    # being killed. Eviction policy is decided when Redis gets its first real use (3.16, 7.9).
+    # being killed. That's the default policy, noeviction, and rate limits need it: with eviction,
+    # filling Redis would delete counters. Caching wants the opposite, so decide again then.
     command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --maxmemory 96mb"]
     deploy:
       resources:

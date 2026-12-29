@@ -28,7 +28,7 @@ services:
 
   redis:
     image: redis:8.12.2
-    # Cache only: no snapshots to disk, so it starts empty every time
+    # Only cache and rate limit counters: no snapshots to disk, so it starts empty every time
     command: ["redis-server", "--save", ""]
     ports:
       - "127.0.0.1:6379:6379"
