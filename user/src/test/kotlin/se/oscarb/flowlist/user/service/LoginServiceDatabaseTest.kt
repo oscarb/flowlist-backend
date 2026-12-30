@@ -74,7 +74,7 @@ class LoginServiceDatabaseTest(
     class Inbox : LoginCodeSender {
         private val codes = mutableMapOf<String, String>()
 
-        override fun send(email: String, code: String) {
+        override fun send(email: String, code: String, lifetime: Duration) {
             codes[email] = code
         }
 

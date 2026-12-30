@@ -102,6 +102,11 @@ jobs:
             for name in DB_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD JWT_SECRET; do
               echo "$name=$(openssl rand -hex 32)"
             done
+            # Required, but nothing here sends email. .invalid never resolves
+            echo "MAIL_HOST=mail.invalid"
+            echo "MAIL_USERNAME=ci"
+            echo "MAIL_PASSWORD=ci"
+            echo "MAIL_FROM=Flowlist CI <login@mail.invalid>"
           } > ci.env
           # env -u IMAGE: Compose prefers shell variables over --env-file, and this job's IMAGE
           # already includes the tag

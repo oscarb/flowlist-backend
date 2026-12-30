@@ -3,11 +3,8 @@ package se.oscarb.flowlist
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.system.CapturedOutput
-import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.context.annotation.Import
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.http.MediaType
@@ -20,19 +17,22 @@ import se.oscarb.flowlist.common.infra.security.JwtService
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 
 /**
- * Sign up, log in, refresh and log out through the whole app, from JSON to Postgres. The codes come
- * from the log, which is also how you log in during local development.
+ * Sign up, log in, refresh and log out through the whole app, from JSON to Postgres. The codes
+ * arrive by email in Mailpit, which is also how you log in during local development.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration::class)
-@ExtendWith(OutputCaptureExtension::class)
 class LoginFlowTest(
     @Autowired context: WebApplicationContext,
     @Autowired private val jdbc: JdbcTemplate,
     @Autowired private val redis: StringRedisTemplate,
     @Autowired private val jwtService: JwtService,
+    @Autowired private val mailpit: MailpitContainer,
 ) {
 
     // Built by hand: @AutoConfigureMockMvc would start another context, with its own containers
@@ -46,11 +46,11 @@ class LoginFlowTest(
     }
 
     @Test
-    fun `a new user signs up with a code and a name, then logs in with a new code`(output: CapturedOutput) {
-        val code = requestCode("Anna@Example.com", output)
+    fun `a new user signs up with a code and a name, then logs in with a new code`() {
+        val code = requestCode("Anna@Example.com")
         val [withoutNameStatus, withoutNameBody] = login("anna@example.com", code)
         val [signUpStatus, signUpBody] = login("anna@example.com", code, displayName = "Anna")
-        val [loginStatus, loginBody] = login("anna@example.com", requestCode("anna@example.com", output))
+        val [loginStatus, loginBody] = login("anna@example.com", requestCode("anna@example.com"))
 
         assertEquals(422, withoutNameStatus)
         assertContains(withoutNameBody, "DISPLAY_NAME_REQUIRED")
@@ -63,8 +63,8 @@ class LoginFlowTest(
     }
 
     @Test
-    fun `a wrong code, a used code and an email without a code get the same answer`(output: CapturedOutput) {
-        val code = requestCode("anna@example.com", output)
+    fun `a wrong code, a used code and an email without a code get the same answer`() {
+        val code = requestCode("anna@example.com")
         val wrong = login("anna@example.com", if (code == "000000") "000001" else "000000", "Anna")
         login("anna@example.com", code, "Anna")
         val used = login("anna@example.com", code)
@@ -77,10 +77,10 @@ class LoginFlowTest(
     }
 
     @Test
-    fun `the sixth code in an hour gets the same 429 with and without an account`(output: CapturedOutput) {
-        login("anna@example.com", requestCode("anna@example.com", output), "Anna")
-        repeat(4) { requestCode("Anna@Example.com", output) }
-        repeat(5) { requestCode("nobody@example.com", output) }
+    fun `the sixth code in an hour gets the same 429 with and without an account`() {
+        login("anna@example.com", requestCode("anna@example.com"), "Anna")
+        repeat(4) { requestCode("Anna@Example.com") }
+        repeat(5) { requestCode("nobody@example.com") }
 
         val withAccount = post("/api/auth/code", """{"email":"anna@example.com"}""")
         val withoutAccount = post("/api/auth/code", """{"email":"nobody@example.com"}""")
@@ -90,8 +90,8 @@ class LoginFlowTest(
     }
 
     @Test
-    fun `an address that guesses too much is stopped, and its blocked guesses don't count`(output: CapturedOutput) {
-        val code = requestCode("anna@example.com", output)
+    fun `an address that guesses too much is stopped, and its blocked guesses don't count`() {
+        val code = requestCode("anna@example.com")
         val wrong = if (code == "000000") "000001" else "000000"
         // Spread over many emails, so the limit of five guesses per code never applies
         repeat(50) { assertEquals(401, login("user$it@example.com", wrong, ip = "203.0.113.7").first) }
@@ -109,8 +109,8 @@ class LoginFlowTest(
     }
 
     @Test
-    fun `a session can be refreshed until the user logs out`(output: CapturedOutput) {
-        val [_, loginBody] = login("anna@example.com", requestCode("anna@example.com", output), "Anna")
+    fun `a session can be refreshed until the user logs out`() {
+        val [_, loginBody] = login("anna@example.com", requestCode("anna@example.com"), "Anna")
         val first: String = JsonPath.read(loginBody, "$.refreshToken")
 
         val [refreshStatus, body] = post("/api/auth/refresh", """{"refreshToken":"$first"}""")
@@ -123,10 +123,28 @@ class LoginFlowTest(
         assertEquals(401, afterLogoutStatus)
     }
 
-    /** Asks for a code and reads it from the log. */
-    private fun requestCode(email: String, output: CapturedOutput): String {
+    @Test
+    fun `a mail server that hangs gives 503 instead of a request that never ends`() {
+        val docker = mailpit.dockerClient
+
+        // Pausing freezes the process, but connections still open
+        docker.pauseContainerCmd(mailpit.containerId).exec()
+        val [response, elapsed] = try {
+            measureTimedValue { post("/api/auth/code", """{"email":"anna@example.com"}""") }
+        } finally {
+            // Other tests share this container
+            docker.unpauseContainerCmd(mailpit.containerId).exec()
+        }
+
+        assertEquals(503, response.first)
+        assertContains(response.second, "LOGIN_CODES_UNAVAILABLE")
+        assertTrue(elapsed < 10.seconds, "took $elapsed")
+    }
+
+    /** Asks for a code and reads it from the email. */
+    private fun requestCode(email: String): String {
         assertEquals(202 to "", post("/api/auth/code", """{"email":"$email"}"""))
-        return Regex("Login code for ${email.lowercase()}: ([0-9]{6})").findAll(output.all).last().groupValues[1]
+        return assertNotNull(Regex("\\b[0-9]{6}\\b").find(mailpit.latestTextTo(email.lowercase()))).value
     }
 
     private fun sessionCount(): Int? =

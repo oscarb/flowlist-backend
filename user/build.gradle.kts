@@ -16,6 +16,8 @@ dependencies {
 
     implementation(libs.spring.boot.starter.data.jpa)
     runtimeOnly(libs.postgresql)
+    // Login codes by email
+    implementation(libs.spring.boot.starter.mail)
     // Rate limit counters
     implementation(libs.spring.boot.starter.data.redis)
 

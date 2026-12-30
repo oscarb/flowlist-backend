@@ -10,12 +10,23 @@ spring:
       host: localhost
       # Local Redis has no password
       password: ""
+  mail:
+    # Mailpit catches every email: read them at http://localhost:8025
+    host: localhost
+    port: 1025
+    username: ""
+    password: ""
+    ssl:
+      enabled: false
   rabbitmq:
     host: localhost
     username: flowlist
     password: flowlist
 
 flowlist:
+  login-code:
+    email:
+      from: Flowlist local <login@flowlist.example>
   jwt:
     # Not random on purpose: a public dummy, never use it anywhere else
     secret: "0000000000000000000000000000000000000000000000000000000000000000"

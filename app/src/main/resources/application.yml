@@ -39,6 +39,19 @@ spring:
       repositories:
         # We use StringRedisTemplate. Otherwise, Spring Data looks for Redis repositories among the JPA ones
         enabled: false
+  mail:
+    host: ${MAIL_HOST}
+    # 465 is TLS from the first byte. Oracle blocks port 25.
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    ssl:
+      enabled: true
+    properties:
+      # Milliseconds. The user waits while the code is sent, and some of these are infinite by default
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   rabbitmq:
     host: ${RABBITMQ_HOST}
     port: ${RABBITMQ_PORT:5672}
@@ -55,6 +68,9 @@ flowlist:
   login-code:
     # Long enough for a slow email. Each code allows 5 guesses, however long it lasts
     lifetime: 10m
+    email:
+      # Such as: Flowlist <login@mail.example.com>. The provider must have verified the domain
+      from: ${MAIL_FROM}
   session:
     # Each refresh starts a new period, so this is how long someone can stay away and still be logged in
     refresh-token-lifetime: 30d
@@ -86,6 +102,11 @@ management:
       # Adds /actuator/health/liveness and /actuator/health/readiness (used by Docker and k8s later)
       probes:
         enabled: true
+  health:
+    mail:
+      # Otherwise every call to /actuator/health logs in to the mail server, and an outage there
+      # reports the whole app as DOWN
+      enabled: false
   info:
     env:
       enabled: true

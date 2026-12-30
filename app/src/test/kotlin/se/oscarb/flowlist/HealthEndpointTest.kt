@@ -1,10 +1,12 @@
 package se.oscarb.flowlist
 
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.mail.javamail.JavaMailSenderImpl
 import org.springframework.test.context.ActiveProfiles
 import java.net.URI
 import java.net.http.HttpClient
@@ -15,8 +17,13 @@ import kotlin.test.assertEquals
 
 @SpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
-    // Environment variables on the VM. Testcontainers replaces the connection settings, but not JWT_SECRET.
-    properties = ["APP_REVISION=abc123", "JWT_SECRET=0000000000000000000000000000000000000000000000000000000000000000"],
+    // Environment variables on the VM. Testcontainers replaces the connection settings, but not these.
+    properties = [
+        "APP_REVISION=abc123",
+        "JWT_SECRET=0000000000000000000000000000000000000000000000000000000000000000",
+        "MAIL_HOST=replaced-by-testcontainers",
+        "MAIL_FROM=Flowlist stage <login@flowlist.example>",
+    ],
 )
 @ActiveProfiles("stage")
 @Import(TestcontainersConfiguration::class)
@@ -41,6 +48,12 @@ class HealthEndpointTest {
 
         assertEquals(200, response.statusCode())
         assertContains(response.body(), "\"status\":\"UP\"")
+    }
+
+    @Test
+    fun `login codes only leave over TLS`(@Autowired mailSender: JavaMailSenderImpl) {
+        // Off in the local profile, so check it where it matters
+        assertEquals("true", mailSender.javaMailProperties.getProperty("mail.smtp.ssl.enable"))
     }
 
     @Test

@@ -379,6 +379,64 @@ To change the secret (at once if it leaks, because whoever has it can log in as 
 replace the line in the env file, then `up --detach --wait`. Access tokens stop working,
 and the apps get new ones with their refresh token.
 
+## 13. Login codes by email
+
+The app sends login codes over SMTP through Resend (ADR-031). All four `MAIL_*` variables
+must be in both env files before an app version that needs them is deployed, or the app
+won't start and `deploy.sh` rolls back.
+
+**a. Domains.** In Resend, add `mail.flowlist.link` (prod) and `mail-stage.flowlist.link`
+(stage), region Ireland. Add the DNS records it shows for each to Cloudflare, exactly as
+shown and as **DNS only** (grey cloud) where Cloudflare offers a proxy. Leave open and click
+tracking off. Then add one DMARC record, which also covers the subdomains:
+
+| Type | Name | Content |
+|---|---|---|
+| TXT | `_dmarc` | `v=DMARC1; p=none;` |
+
+`p=none` only observes. Move to `p=quarantine` once emails from both environments pass.
+
+**b. API keys.** One per environment, with **Sending access** and only that environment's
+domain, so a leaked stage key can't send as prod.
+
+**c. Env files.** From the repo root on the laptop:
+
+```sh
+scp deploy/compose.yml flowlist-vm:~/flowlist/
+```
+
+On the VM, paste this function first. It only defines the command:
+
+```sh
+cd ~/flowlist
+add_mail_settings() {
+  local env=$1 domain=$2 name=$3 key
+  if grep --quiet '^MAIL_' "$env.env"; then echo "Already set, edit $env.env instead"; return 1; fi
+  # -r: take backslashes literally; -s: don't show what you paste; -p: text to show first
+  read -rsp "Resend API key for $env: " key; echo
+  [[ $key == re_* ]] || { echo "Not a Resend key, nothing saved"; return 1; }
+  # Start on a new line even if the file doesn't end with one
+  [[ -z $(tail -c 1 "$env.env") ]] || echo >> "$env.env"
+  printf '%s\n' MAIL_HOST=smtp.resend.com MAIL_USERNAME=resend "MAIL_PASSWORD=$key" \
+    "MAIL_FROM=$name <login@$domain.flowlist.link>" >> "$env.env"
+  # Checks compose.yml with the env file without starting or printing anything
+  docker compose --project-name "flowlist-$env" --env-file "$env.env" config --quiet && echo "$env is ready"
+}
+```
+
+Then run these one at a time. Each asks for that environment's key:
+
+```sh
+add_mail_settings stage mail-stage 'Flowlist stage'
+add_mail_settings prod mail 'Flowlist'
+```
+
+Nothing needs a restart: the next deploy recreates the app with the new variables.
+
+**When a code doesn't arrive:** a 503 from `/api/auth/code` means sending failed, and the
+app's log says why. After a 202, look for the email in Resend's dashboard. The free plan
+allows 100 emails a day, for stage and prod together.
+
 ## Day-to-day
 
 ```sh

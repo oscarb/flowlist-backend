@@ -1,4 +1,8 @@
 package se.oscarb.flowlist.user.domain
 
-/** Login codes can't be counted right now, so none are sent (ADR-027). */
-class LoginCodesUnavailableException(cause: Throwable) : RuntimeException("Login codes unavailable", cause)
+/**
+ * Login codes can't be counted (ADR-027) or sent (ADR-031) right now.
+ *
+ * @param reason ends up in the log, so it must not contain email addresses or codes
+ */
+class LoginCodesUnavailableException(reason: String, cause: Throwable? = null) : RuntimeException(reason, cause)

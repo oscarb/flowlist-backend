@@ -34,6 +34,7 @@ dependencies {
     testImplementation(testFixtures(projects.common))
     testImplementation(libs.spring.boot.starter.data.jpa)
     testImplementation(libs.spring.boot.starter.data.redis)
+    testImplementation(libs.spring.boot.starter.mail)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.rabbitmq)
@@ -41,7 +42,8 @@ dependencies {
 }
 
 tasks.test {
-    // ComposeImageVersionsTest checks that the local compose.yml has the same tags as deploy/compose.yml.
+    // ComposeImageVersionsTest checks that the local compose.yml has the same tags as deploy/compose.yml,
+    // and MailpitContainer takes its image from it.
     // Declared as an input so editing the file re-runs the tests.
     val localCompose = rootProject.file("compose.yml")
     inputs.file(localCompose).withPropertyName("localCompose")

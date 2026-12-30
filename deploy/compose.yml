@@ -25,6 +25,10 @@ services:
       RABBITMQ_USERNAME: flowlist
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      MAIL_HOST: ${MAIL_HOST:?set MAIL_HOST}
+      MAIL_USERNAME: ${MAIL_USERNAME:?set MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?set MAIL_PASSWORD}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
     depends_on:
       # Only orders "compose up". After a reboot Docker starts everything at once; if Postgres
       # isn't ready, the app exits and "restart: unless-stopped" tries again.

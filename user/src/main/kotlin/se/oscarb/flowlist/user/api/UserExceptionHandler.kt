@@ -57,8 +57,8 @@ class UserExceptionHandler {
 
     @ExceptionHandler(LoginCodesUnavailableException::class)
     fun handleLoginCodesUnavailable(e: LoginCodesUnavailableException): ProblemDetail {
-        // Without the stack trace: this repeats for every request while Redis is down
-        log.error("Login codes can't be counted, so none are sent: {}", e.cause.toString())
+        // Without the stack trace: this repeats for every request while Redis or the mail server is down
+        log.error("Login codes unavailable, {}", e.message)
         return ProblemDetail.forStatusAndDetail(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Login codes can't be sent right now, try again soon",

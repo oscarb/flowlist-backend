@@ -130,8 +130,8 @@ class AuthControllerTest(
     }
 
     @Test
-    fun `codes that can't be counted give 503 without details`() {
-        every { loginService.requestCode(any()) } throws LoginCodesUnavailableException(RuntimeException("redis:6379"))
+    fun `codes that can't be counted or sent give 503 without details`() {
+        every { loginService.requestCode(any()) } throws LoginCodesUnavailableException("counting failed: redis:6379")
 
         val body = post("code", """{"email":"anna@example.com"}""").andExpect {
             status { isServiceUnavailable() }

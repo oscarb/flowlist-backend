@@ -25,7 +25,7 @@ class LoginCodeRateLimiter(private val redis: StringRedisTemplate) {
         val wait = try {
             redis.countRequest(KEY_PREFIX, normalizedEmail, WINDOWS)
         } catch (e: DataAccessException) {
-            throw LoginCodesUnavailableException(e)
+            throw LoginCodesUnavailableException("counting failed: $e", e)
         }
 
         if (wait != null) throw TooManyLoginCodesException(wait)

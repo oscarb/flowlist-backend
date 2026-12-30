@@ -40,7 +40,8 @@ class LoginService(
      * Not @Transactional: the code must be saved before it's sent, and sending can be slow.
      *
      * @throws TooManyLoginCodesException if the email has had too many codes. The last one still works.
-     * @throws LoginCodesUnavailableException if codes can't be counted right now
+     * @throws LoginCodesUnavailableException if codes can't be counted or sent right now. A failed
+     * one still counts, or an outage would give an attacker endless new codes to guess.
      */
     fun requestCode(email: String) {
         val normalizedEmail = normalizeEmail(email)
@@ -54,7 +55,7 @@ class LoginService(
             attempts = MAX_ATTEMPTS,
             expiresAt = Instant.now() + properties.lifetime,
         )
-        loginCodeSender.send(normalizedEmail, code)
+        loginCodeSender.send(normalizedEmail, code, properties.lifetime)
     }
 
     /**
