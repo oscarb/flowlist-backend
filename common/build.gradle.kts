@@ -15,7 +15,13 @@ dependencies {
     // For JwtService and @CurrentUserId
     implementation(libs.spring.security.oauth2.jose)
 
+    // Events between modules: the exchanges and their JSON
+    implementation(libs.spring.boot.starter.rabbitmq)
+    implementation(libs.jackson.kotlin)
+
     testImplementation(kotlin("test"))
+    // EventMessageConverterTest finds every event class with it
+    testImplementation(libs.kotlin.reflect)
 
     // Doesn't extend implementation, so it needs the BOMs itself
     testFixturesImplementation(platform(libs.spring.boot.bom))

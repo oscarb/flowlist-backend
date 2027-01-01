@@ -26,8 +26,6 @@ dependencies {
 
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.spring.boot.starter.security.oauth2.resource.server)
-    // In app for now (it owns the config); it moves to the module that first uses it
-    implementation(libs.spring.boot.starter.rabbitmq)
     // Runs the SQL files in each module's src/main/resources/db/migration at startup
     implementation(libs.spring.boot.starter.flyway)
     runtimeOnly(libs.flyway.database.postgresql)
@@ -36,6 +34,7 @@ dependencies {
     testImplementation(libs.spring.boot.starter.data.jpa)
     testImplementation(libs.spring.boot.starter.data.redis)
     testImplementation(libs.spring.boot.starter.mail)
+    testImplementation(libs.spring.boot.starter.rabbitmq)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.spring.security.test)
     testImplementation(libs.testcontainers.junit.jupiter)
