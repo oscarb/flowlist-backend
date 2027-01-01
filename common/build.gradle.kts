@@ -12,7 +12,7 @@ dependencies {
     // For the exception handler every module's controllers share
     implementation(libs.spring.boot.starter.web)
 
-    // For JwtService
+    // For JwtService and @CurrentUserId
     implementation(libs.spring.security.oauth2.jose)
 
     testImplementation(kotlin("test"))

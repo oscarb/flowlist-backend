@@ -9,8 +9,11 @@ import org.springframework.context.annotation.Import
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import se.oscarb.flowlist.common.infra.security.JwtService
@@ -36,7 +39,10 @@ class LoginFlowTest(
 ) {
 
     // Built by hand: @AutoConfigureMockMvc would start another context, with its own containers
-    private val mvc: MockMvc = MockMvcBuilders.webAppContextSetup(context).build()
+    private val mvc: MockMvc = MockMvcBuilders.webAppContextSetup(context)
+        // Without this, MockMvc skips the security filters
+        .apply<DefaultMockMvcBuilder>(springSecurity())
+        .build()
 
     @AfterEach
     fun deleteUsersCodesAndCounters() {
@@ -124,6 +130,24 @@ class LoginFlowTest(
     }
 
     @Test
+    fun `the access token gives users their own details until the account is gone`() {
+        val [_, annaBody] = login("anna@example.com", requestCode("anna@example.com"), "Anna")
+        val [_, bobBody] = login("bob@example.com", requestCode("bob@example.com"), "Bob")
+        val token: String = JsonPath.read(annaBody, "$.accessToken")
+
+        val [status, body] = getMe(token)
+        val [_, bobsDetails] = getMe(JsonPath.read(bobBody, "$.accessToken"))
+        jdbc.update("DELETE FROM user_service.users WHERE email = 'anna@example.com'")
+        val [deletedStatus, deletedBody] = getMe(token)
+
+        assertEquals(200, status)
+        assertEquals(JsonPath.read<Map<String, String>>(annaBody, "$.user"), JsonPath.read(body, "$"))
+        assertEquals("Bob", JsonPath.read(bobsDetails, "$.displayName"))
+        assertEquals(401, deletedStatus)
+        assertContains(deletedBody, "INVALID_ACCESS_TOKEN")
+    }
+
+    @Test
     fun `a mail server that hangs gives 503 instead of a request that never ends`() {
         val docker = mailpit.dockerClient
 
@@ -158,6 +182,13 @@ class LoginFlowTest(
     ): Pair<Int, String> {
         val name = displayName?.let { ""","displayName":"$it"""" }.orEmpty()
         return post("/api/auth/login", """{"email":"$email","code":"$code"$name}""", ip)
+    }
+
+    private fun getMe(accessToken: String): Pair<Int, String> {
+        val response = mvc.get("/api/users/me") {
+            header("Authorization", "Bearer $accessToken")
+        }.andReturn().response
+        return response.status to response.contentAsString
     }
 
     /** 127.0.0.1 has no IP limit. */
