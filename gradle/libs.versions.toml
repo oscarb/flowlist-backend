@@ -2,6 +2,8 @@
 java = "25"
 kotlin = "2.5.0"
 spring-boot = "4.2.1"
+# Fixes CVE-2026-142546 and CVE-2026-142547. Remove when Spring Boot's own version is at least this
+jackson = "3.1.10"
 mockk = "1.14.13"
 
 [libraries]
@@ -34,6 +36,7 @@ spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot
 # Creates and verifies JWTs (wraps Nimbus). The security starter would also lock every endpoint behind a login
 spring-security-oauth2-jose = { module = "org.springframework.security:spring-security-oauth2-jose" }
 
+jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
 jackson-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 thymeleaf-extras-springsecurity6 = { module = "org.thymeleaf.extras:thymeleaf-extras-springsecurity6" }
 

@@ -17,8 +17,9 @@ dependencies {
 
     testImplementation(kotlin("test"))
 
-    // Doesn't extend implementation, so it needs the BOM itself
+    // Doesn't extend implementation, so it needs the BOMs itself
     testFixturesImplementation(platform(libs.spring.boot.bom))
+    testFixturesImplementation(platform(libs.jackson.bom))
     testFixturesImplementation(libs.spring.boot.starter.test)
     testFixturesImplementation(libs.spring.boot.testcontainers)
     testFixturesImplementation(libs.testcontainers.postgresql)

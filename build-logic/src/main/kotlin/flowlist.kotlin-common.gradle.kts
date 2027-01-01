@@ -10,6 +10,8 @@ dependencies {
     // Spring Boot's tested versions, as a Gradle platform: only for the configurations it's added to,
     // so it can't change the Kotlin compiler's own classpath. Test configurations inherit it.
     "implementation"(platform(libraries.findLibrary("spring-boot-bom").get()))
+    // A newer Jackson than Spring Boot's. Gradle picks the highest version, so this can't hold it back later
+    "implementation"(platform(libraries.findLibrary("jackson-bom").get()))
 }
 
 // The toolchain sets both the JDK used to compile/run and the JVM bytecode target,
