@@ -14,6 +14,9 @@ import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
+import se.oscarb.flowlist.common.infra.messaging.EventPublisher
+import se.oscarb.flowlist.common.infra.messaging.RabbitMqConfig
 import se.oscarb.flowlist.common.infra.security.JwtService
 import se.oscarb.flowlist.common.testing.PostgresTestConfiguration
 import se.oscarb.flowlist.user.domain.AuthenticatedUser
@@ -33,6 +36,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -57,6 +61,9 @@ import kotlin.test.assertTrue
     JwtService::class,
     LoginCodeGenerator::class,
     RefreshTokenGenerator::class,
+    // Saves events in the outbox table. Nothing sends them here
+    EventPublisher::class,
+    RabbitMqConfig::class,
 )
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class LoginServiceDatabaseTest(
@@ -67,6 +74,7 @@ class LoginServiceDatabaseTest(
     @Autowired private val sessions: SessionRepository,
     @Autowired private val loginCodes: LoginCodeRepository,
     @Autowired private val jdbc: JdbcTemplate,
+    @Autowired private val transaction: TransactionTemplate,
 ) {
 
     /** Remembers the newest code sent to each email. */
@@ -93,6 +101,7 @@ class LoginServiceDatabaseTest(
         clearMocks(rateLimiter)
         users.deleteAll()
         jdbc.update("DELETE FROM user_service.login_codes")
+        jdbc.update("DELETE FROM common.outbox")
     }
 
     @Test
@@ -126,6 +135,32 @@ class LoginServiceDatabaseTest(
         assertEquals(first.user, second.user)
         assertEquals(1, users.count())
         assertEquals(2, sessions.count())
+    }
+
+    @Test
+    fun `only a new account publishes user_created`() {
+        val user = signUp().user
+        service.login(ANNA, requestCode(), null)
+
+        val event = jdbc.queryForMap("SELECT * FROM common.outbox")
+        assertEquals("user", event["exchange"])
+        assertEquals("user.created", event["routing_key"])
+        assertEquals("user.created", event["event_type"])
+        assertContains(event["payload"].toString(), user.id.value.toString())
+    }
+
+    @Test
+    fun `an account that is rolled back publishes nothing`() {
+        val code = requestCode()
+
+        transaction.executeWithoutResult {
+            service.login(ANNA, code, "Anna")
+            assertEquals(1, outboxSize())
+            it.setRollbackOnly()
+        }
+
+        assertEquals(0, users.count())
+        assertEquals(0, outboxSize())
     }
 
     @Test
@@ -247,6 +282,8 @@ class LoginServiceDatabaseTest(
     }
 
     private fun signUp(): AuthenticatedUser = service.login(ANNA, requestCode(), "Anna")
+
+    private fun outboxSize(): Int? = jdbc.queryForObject("SELECT count(*) FROM common.outbox", Int::class.java)
 
     private fun assertRejected(code: String) {
         assertThrows<InvalidLoginCodeException> { service.login(ANNA, code, "Anna") }

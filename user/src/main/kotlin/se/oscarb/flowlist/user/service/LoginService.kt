@@ -4,12 +4,15 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import se.oscarb.flowlist.common.domain.events.UserEvent
+import se.oscarb.flowlist.common.infra.messaging.EventPublisher
 import se.oscarb.flowlist.user.domain.AuthenticatedUser
 import se.oscarb.flowlist.user.domain.DisplayNameRequiredException
 import se.oscarb.flowlist.user.domain.InvalidLoginCodeException
 import se.oscarb.flowlist.user.domain.LoginCodeSender
 import se.oscarb.flowlist.user.domain.LoginCodesUnavailableException
 import se.oscarb.flowlist.user.domain.TooManyLoginCodesException
+import se.oscarb.flowlist.user.domain.User
 import se.oscarb.flowlist.user.domain.normalizeEmail
 import se.oscarb.flowlist.user.infra.database.entities.UserEntity
 import se.oscarb.flowlist.user.infra.database.mappers.toUser
@@ -30,6 +33,7 @@ class LoginService(
     private val loginCodeSender: LoginCodeSender,
     private val rateLimiter: LoginCodeRateLimiter,
     private val sessionService: SessionService,
+    private val events: EventPublisher,
     private val properties: LoginCodeProperties,
 ) {
 
@@ -84,11 +88,18 @@ class LoginService(
         }
 
         // No race for the email: the code's row is locked, so only one login per email gets here at a time
-        val user = users.findByEmail(normalizedEmail)
-            ?: users.save(UserEntity(normalizedEmail, displayName?.trim() ?: throw DisplayNameRequiredException()))
+        val user = users.findByEmail(normalizedEmail)?.toUser()
+            ?: createUser(normalizedEmail, displayName?.trim() ?: throw DisplayNameRequiredException())
 
         loginCodes.delete(normalizedEmail)
-        return sessionService.startSession(user.toUser())
+        return sessionService.startSession(user)
+    }
+
+    private fun createUser(email: String, displayName: String): User {
+        val user = users.save(UserEntity(email, displayName)).toUser()
+        // In the same transaction as the account: other modules hear about it exactly when it's saved
+        events.publish(UserEvent.Created(user.id.value, user.displayName))
+        return user
     }
 
     /** Expired codes are rejected anyway; this removes the emails of people who never signed up. */

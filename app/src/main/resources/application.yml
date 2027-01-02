@@ -57,6 +57,11 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME}
     password: ${RABBITMQ_PASSWORD}
+    # The client's default is 60 s. The outbox relay holds a database connection while it connects
+    connection-timeout: 5s
+    # RabbitMQ acknowledges each message, and the relay waits for that before it deletes the event.
+    # "simple" means waiting for a whole batch at once
+    publisher-confirm-type: simple
 
 flowlist:
   jwt:

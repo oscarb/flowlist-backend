@@ -9,8 +9,11 @@ import se.oscarb.flowlist.common.domain.events.UserEvent
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.kotlinModule
 
+/** Where a message carries the name of its event. Spring's default for JSON messages. */
+internal const val EVENT_TYPE_HEADER = "__TypeId__"
+
 /**
- * Every event that can be sent, by the name in the message's `__TypeId__` header.
+ * Every event that can be sent, by the name in the message's [EVENT_TYPE_HEADER].
  *
  * Messages carry these names instead of class names, so classes can be moved or renamed, and a
  * message can't choose which class is created. Never change a name: queued messages still use it.

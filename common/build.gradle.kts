@@ -18,6 +18,8 @@ dependencies {
     // Events between modules: the exchanges and their JSON
     implementation(libs.spring.boot.starter.rabbitmq)
     implementation(libs.jackson.kotlin)
+    // The outbox table, where events wait until RabbitMQ has them
+    implementation(libs.spring.jdbc)
 
     testImplementation(kotlin("test"))
     // EventMessageConverterTest finds every event class with it

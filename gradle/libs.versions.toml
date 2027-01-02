@@ -33,6 +33,9 @@ spring-boot-starter-validation = { module = "org.springframework.boot:spring-boo
 spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
 spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket" }
 
+# JdbcClient and @Transactional without JPA
+spring-jdbc = { module = "org.springframework:spring-jdbc" }
+
 # Creates and verifies JWTs (wraps Nimbus). The security starter would also lock every endpoint behind a login
 spring-security-oauth2-jose = { module = "org.springframework.security:spring-security-oauth2-jose" }
 

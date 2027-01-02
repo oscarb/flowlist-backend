@@ -19,10 +19,10 @@ class EventRoutingTest(@Autowired private val rabbit: RabbitTemplate) {
         val other = UserEvent.Created(UUID.randomUUID(), "Other")
         val created = UserEvent.Created(UUID.randomUUID(), "Anna")
 
-        // Sent first, so it would also arrive first
         rabbit.convertAndSend(other.exchange, "user.something-else", other)
         rabbit.convertAndSend(created.exchange, created.routingKey, created)
 
-        assertEquals(created, rabbit.receiveAndConvert("notification.user-events", 5_000))
+        // Sent first, so it would also arrive first
+        assertEquals(listOf(created), rabbit.receiveAll(listOf(created), unexpected = listOf(other)))
     }
 }
